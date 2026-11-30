@@ -122,6 +122,7 @@ async function init() {
       template_id INTEGER REFERENCES workout_templates(id) ON DELETE SET NULL,
       name TEXT NOT NULL
     );
+    ALTER TABLE workouts ADD COLUMN IF NOT EXISTS image_path TEXT;
     -- Older workouts keep a NULL completed_at so they are never asked about; new ones default to now.
     ALTER TABLE workouts ADD COLUMN IF NOT EXISTS completed_at TIMESTAMPTZ;
     ALTER TABLE workouts ALTER COLUMN completed_at SET DEFAULT now();
@@ -233,7 +234,10 @@ async function init() {
 
 // One summary per workout; the first exercise supplies its muscle metadata.
 const WORKOUT_SELECT = `
-  SELECT w.id::text AS id, w.name, COALESCE(e.primary_muscle, 'Not specified') AS primary_muscle,
+  SELECT w.id::text AS id, w.name,
+         CASE WHEN w.image_path IS NULL THEN NULL
+              ELSE '/uploads/workouts/' || w.image_path END AS image_url,
+         COALESCE(e.primary_muscle, 'Not specified') AS primary_muscle,
          COALESCE(e.secondary_muscles, '{}'::text[]) AS secondary_muscles
     FROM workouts w
     LEFT JOIN LATERAL (

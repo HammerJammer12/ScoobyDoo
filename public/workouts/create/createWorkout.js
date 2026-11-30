@@ -173,6 +173,14 @@
         name: $('w-name').value.trim(),
         exercises: collect(),
       });
+
+      const file = $('w-image').files[0];
+      if (file) {
+        const fd = new FormData();
+        fd.append('image', file);
+        const up = await fetch(`/api/workouts/${id}/image`, { method: 'POST', body: fd, credentials: 'same-origin' });
+        if (!up.ok) console.warn('Workout saved, but the image upload failed');
+      }
       window.location.href = `/workouts/${id}`;
     } catch (ex) {
       if (ex.status === 401) { window.location.href = '/'; return; }

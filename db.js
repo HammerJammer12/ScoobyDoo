@@ -278,7 +278,7 @@ async function getWorkoutHistory(userId) {
 
 async function getWorkout(userId, id) {
   const { rows: [workout] } = await pool.query(
-    'SELECT id, name FROM workouts WHERE id = $1 AND user_id = $2',
+    'SELECT id, name, image_path FROM workouts WHERE id = $1 AND user_id = $2',
     [id, userId]
   );
   if (!workout) return null;
@@ -320,7 +320,14 @@ async function getWorkout(userId, id) {
     }
   }
 
-  return { id: workout.id, name: workout.name, exercises };
+  return { 
+    id: workout.id, 
+    name: workout.name, 
+    image_path: workout.image_path
+      ?`/uploads/workouts/${workout.image_path}`
+      : null, 
+    exercises 
+  };
 }
 
 // Posts are readable by their author and accepted friends, in either direction.

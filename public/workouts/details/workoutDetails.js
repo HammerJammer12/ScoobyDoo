@@ -52,6 +52,14 @@
         $('date').hidden = false;
       }
 
+      if (w.image_path) {
+        const img = document.createElement('img');
+        img.src = w.image_path;
+        img.alt = `Photo for ${w.name}`;
+        img.style.maxWidth = '100%';
+        $('exercises').before(img);
+      }
+
       for (const ex of w.exercises || []) {
         const card = document.createElement('div');
         card.className = 'card';

@@ -122,6 +122,12 @@ async function init() {
       template_id INTEGER REFERENCES workout_templates(id) ON DELETE SET NULL,
       name TEXT NOT NULL
     );
+    -- Older workouts keep a NULL completed_at so they are never asked about; new ones default to now.
+    ALTER TABLE workouts ADD COLUMN IF NOT EXISTS completed_at TIMESTAMPTZ;
+    ALTER TABLE workouts ALTER COLUMN completed_at SET DEFAULT now();
+    -- Perceived effort for the whole session, 1 (very easy) to 10 (max effort); skipped = declined to rate.
+    ALTER TABLE workouts ADD COLUMN IF NOT EXISTS effort SMALLINT CHECK (effort BETWEEN 1 AND 10);
+    ALTER TABLE workouts ADD COLUMN IF NOT EXISTS effort_skipped BOOLEAN NOT NULL DEFAULT false;
 
     CREATE TABLE IF NOT EXISTS workout_plans (
       id SERIAL PRIMARY KEY,

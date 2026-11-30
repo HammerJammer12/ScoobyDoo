@@ -20,6 +20,20 @@
     }
   }
 
+  // Right after saving (or when reopening a recent unrated workout), ask how hard it was
+  async function askForEffort(w) {
+    try {
+      const res = await fetch('/api/effort/pending', { credentials: 'same-origin' });
+      if (!res.ok) return;
+      const { workout } = await res.json();
+      if (!workout || String(workout.id) !== String(w.id)) return;
+      $('effort').replaceChildren(EffortPrompt.render(workout, { question: 'How hard was this workout?' }));
+      $('effort').hidden = false;
+    } catch {
+      // The rating is optional; never block the page on it
+    }
+  }
+
   (async () => {
     const id = location.pathname.split('/').filter(Boolean).pop();
     if (!/^\d+$/.test(id)) return showError('No workout id given.');
@@ -55,6 +69,7 @@
         card.append(h, ol);
         $('exercises').appendChild(card);
       }
+      await askForEffort(w);
     } catch (e) {
       showError(e.message);
     }

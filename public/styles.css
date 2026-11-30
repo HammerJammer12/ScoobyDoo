@@ -291,3 +291,7 @@ input { width: 100%; min-width: 0; padding: .5rem; border: 1px solid #aaa; borde
 .effort-card { margin-bottom: 1.5rem; }
 .dashboard-effort { padding: 14px 16px; border: 1.5px solid #242424; margin: -10px 0 22px; }
 @media (max-width: 40rem) { .dashboard-effort { margin: -4px 0 14px; padding: 10px; } }
+
+/* Plan days on the planner calendar: Start until a workout is saved from them, then Done */
+.planner-entry-link { font-size: .75rem; font-weight: 600; white-space: nowrap; }
+.planner-day li.is-done > span:nth-child(2) { color: #595959; }

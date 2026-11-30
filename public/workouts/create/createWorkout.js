@@ -14,6 +14,9 @@
   };
 
   let exercises = [];
+  // Set when the form was filled from a plan day: which one, and (from the planner) the day it was planned for
+  let templateId = null;
+  let plannedFor = null;
 
   async function api(method, url, body) {
     const res = await fetch(url, {
@@ -126,6 +129,7 @@
   // one row per target set, with target reps or seconds filled in. Weights are left for the user.
   async function loadTemplate(id) {
     const { template } = await api('GET', `/api/templates/${encodeURIComponent(id)}`);
+    templateId = template.id;
     $('w-name').value = template.name;
     for (const t of template.exercises) {
       const exEl = addExercise();
@@ -172,6 +176,7 @@
       const { id}  = await api('POST', '/api/workouts', {
         name: $('w-name').value.trim(),
         exercises: collect(),
+        ...(templateId && { templateId, plannedFor }),
       });
       window.location.href = `/workouts/${id}`;
     } catch (ex) {
@@ -186,10 +191,12 @@
     try {
       ({ exercises } = await api('GET', '/api/exercises'));
       if (!exercises.length) return showError('No exercises in database');
-      const templateId = new URLSearchParams(window.location.search).get('template');
-      if (!templateId) return addExercise();
+      const params = new URLSearchParams(window.location.search);
+      const fromTemplate = params.get('template');
+      if (!fromTemplate) return addExercise();
+      if (/^\d{4}-\d{2}-\d{2}$/.test(params.get('date') || '')) plannedFor = params.get('date');
       try {
-        await loadTemplate(templateId);
+        await loadTemplate(fromTemplate);
       } catch (ex) {
         if (ex.status === 401) throw ex;
         showError(`Could not load that plan day: ${ex.message}`);

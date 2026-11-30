@@ -17,6 +17,8 @@ window.createDashboardView = (api) => {
     $('dashboard-achievements').replaceChildren();
     $('dashboard-achievements-empty').hidden = false;
     $('dashboard-notifications').textContent = 'No notifications to show.';
+    $('dashboard-effort').hidden = true;
+    $('dashboard-effort').replaceChildren();
     $('progress-dialog').close();
     $('workout-history-dialog').close();
     for (const key of ['workout', 'set', 'pr']) $(`dashboard-${key}-count`).textContent = '—';
@@ -65,6 +67,23 @@ window.createDashboardView = (api) => {
     return item;
   }
 
+  // Backup for the prompt on the workout page: a recent workout that was never rated or skipped
+  async function loadEffortPrompt(activeVersion) {
+    try {
+      const { workout } = await api('GET', '/api/effort/pending');
+      if (!workout || activeVersion !== version) return;
+      const done = new Date(workout.completed_at);
+      const today = new Date().toDateString() === done.toDateString();
+      const when = today ? 'today' : done.toLocaleDateString(undefined, { weekday: 'long' });
+      $('dashboard-effort').replaceChildren(EffortPrompt.render(workout, {
+        question: `How hard was ${workout.name} (${when})?`,
+      }));
+      $('dashboard-effort').hidden = false;
+    } catch {
+      // Optional; the rest of the dashboard does not depend on it
+    }
+  }
+
   async function load() {
     clear();
     const activeVersion = version;
@@ -98,6 +117,7 @@ window.createDashboardView = (api) => {
         $('dashboard-achievements').appendChild(item);
       }
       if (records.length) $('dashboard-notifications').textContent = `Latest personal record: ${records[0].exercise_name}`;
+      loadEffortPrompt(activeVersion);
       status.textContent = '';
     } catch (error) {
       if (activeVersion !== version) return;

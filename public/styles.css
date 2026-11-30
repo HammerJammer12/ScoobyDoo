@@ -288,3 +288,5 @@ input { width: 100%; min-width: 0; padding: .5rem; border: 1px solid #aaa; borde
 .effort-hint { margin: 0; font-size: .85rem; }
 .effort-msg { margin: 0; }
 .effort-msg:empty { display: none; }
+.dashboard-effort { padding: 14px 16px; border: 1.5px solid #242424; margin: -10px 0 22px; }
+@media (max-width: 40rem) { .dashboard-effort { margin: -4px 0 14px; padding: 10px; } }

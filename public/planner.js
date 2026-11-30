@@ -119,6 +119,24 @@ window.createPlannerView = (api) => {
     $('planner-add-submit').disabled = !any || saving;
     $('planner-add-dialog').showModal();
   }
+  // Open the most recently saved plan that includes today, so Start and Done are one click away
+  async function openCurrentPlan(active) {
+    try {
+      const today = dateString(new Date());
+      const { plans } = await api('GET', '/api/plans');
+      const current = plans.find(p => {
+        const start = parseDate(p.startDate);
+        const length = p.type === 'weekly' ? 7 : new Date(start.getFullYear(), start.getMonth() + 1, 0).getDate();
+        const end = new Date(start); end.setDate(end.getDate() + length - 1);
+        return p.startDate <= today && today <= dateString(end);
+      });
+      if (!current || active !== version || dirty) return;
+      const result = await api('GET', `/api/plans/${current.id}`);
+      if (active !== version || dirty) return;
+      plan = result.plan; render();
+      $('planner-status').textContent = `Showing your current plan, ${plan.name}.`;
+    } catch { /* stay on the new empty plan */ }
+  }
   function clear() {
     version++; loaded = false; workouts = []; templates = []; completions = []; completionsKey = ''; plan = null; dirty = false;
     $('planner-calendar').replaceChildren(); $('planner-saved-list').replaceChildren();
@@ -145,6 +163,7 @@ window.createPlannerView = (api) => {
         ? 'Add plan days or saved workouts to any day. Empty days are rest days.'
         : 'Nothing to add yet. Build a plan or save a workout first. You can still save an empty plan.';
       render();
+      await openCurrentPlan(active);
     } catch (error) { if (active === version) $('planner-status').textContent = `Could not load workouts: ${error.message}. Reopen Planner to retry.`; }
   }
   async function canReplace() {

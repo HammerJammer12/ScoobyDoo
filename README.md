@@ -81,6 +81,9 @@ docs/         Project plan (PLAN.md) and Excalidraw diagram
 | GET | `/api/templates` | Signed-in user's workout templates with their exercises and targets |
 | GET | `/api/templates/:id` | One of the user's templates (404 for anyone else's) |
 | DELETE | `/api/templates/:id` | Delete one of the user's templates |
+| GET | `/api/effort/pending` | The latest workout from the last 48 hours still waiting for an effort rating, or null |
+| PUT | `/api/effort/:workoutId` | Rate a workout `{ "effort": 1-10 }`, or `{ "skip": true }` to stop being asked |
+| GET | `/api/insights?weeks=4&tz=America/New_York` | Insights from the user's recent workouts (`weeks`: 4, 8 or 12) |
 
 Exercise data comes from [free-exercise-db](https://github.com/yuhonas/free-exercise-db) (public domain).
 
@@ -113,6 +116,23 @@ with the top of the rep range as its target reps.
 
 Saved days are listed at `/my-plans/`. Start opens `/workouts/create/?template=ID`, which fills in the
 workout name, exercises, one row per target set and the target reps or seconds; the user adds weights and saves.
+
+### Effort and insights
+
+After a workout is saved, its page asks "How hard was this workout?" (1–10, or Skip). If that's ignored, the
+dashboard asks again for the latest unrated workout from the last 48 hours. Workouts logged before
+`completed_at` was added have no date, so they are never asked about and don't appear in insights.
+
+The insights page at `/insights/` uses `GET /api/insights`. The analysis lives in `lib/insights.js` (unit tested in
+`test/insights.test.js`) and returns, for the last 4, 8 or 12 whole weeks (Monday start, in the browser's time zone):
+
+- `totals`: workouts, sets, active days and leg days
+- `groups`: sets per muscle group (chest, back, shoulders, arms, legs, core) and days since each was last trained
+- `neglected`: groups untrained for 10+ days (only once there are at least 2 workouts)
+- `weeks`: workouts, leg days (legs are at least a third of the sets), sets and average effort per week
+- `effort`: rated sessions, average, last-3 average, trend, and `fatigued` when the last 3 average 8 or more
+- `days`: workouts and sets for every day, used by the activity heat map
+- `notes`: short plain-language takeaways shown at the top of the page
 
 All workout/post endpoints require a session. Workouts are scoped to their owner;
 workout tags are checked on the server before saving. Feed queries include only

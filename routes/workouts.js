@@ -16,6 +16,14 @@ const MAX_EXERCISES = 30;
 const MAX_SETS = 30;
 
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
+const MAX_ID = 2 ** 31 - 1;
+
+// 'YYYY-MM-DD' that is a real calendar date
+function isDate(v) {
+  if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
+  const d = new Date(`${v}T00:00:00Z`);
+  return Number.isFinite(d.getTime()) && d.toISOString().slice(0, 10) === v;
+}
 
 function validateBody(body) {
   if (!body || typeof body !== 'object') return 'Body must be a JSON object';
@@ -27,6 +35,11 @@ function validateBody(body) {
   if (!Array.isArray(body.exercises) || body.exercises.length === 0) return 'Add at least one exercise';
 
   if (body.exercises.length > MAX_EXERCISES) return `Too many exercises (max ${MAX_EXERCISES})`;
+
+  // Optional: the saved plan day this was started from, and the calendar day it was planned for
+  if (body.templateId != null && !(Number.isInteger(body.templateId) && body.templateId >= 1 && body.templateId <= MAX_ID)) return 'Invalid templateId';
+  if (body.plannedFor != null && !isDate(body.plannedFor)) return 'plannedFor must be a date (YYYY-MM-DD)';
+  if (body.plannedFor != null && body.templateId == null) return 'plannedFor needs a templateId';
 
   for (const ex of body.exercises) {
     if (!ex || !Number.isInteger(ex.exerciseId)) return 'Each exercise needs a valid exerciseId';
@@ -62,7 +75,7 @@ router.get('/exercises', wrap(async (_req, res) => {
 router.post('/workouts', wrap(async (req, res) => {
   const err = validateBody(req.body);
   if (err) return res.status(400).json({ error: err });
-  const { name, exercises } = req.body;
+  const { name, exercises, templateId = null, plannedFor = null } = req.body;
 
   const ids = [...new Set(exercises.map((e) => e.exerciseId))];
   const found = await pool.query(
@@ -79,16 +92,21 @@ router.post('/workouts', wrap(async (req, res) => {
       if (setErr) return res.status(400).json({ error: setErr });
     }
   }
+  if (templateId != null) {
+    const { rowCount } = await pool.query(
+      'SELECT 1 FROM workout_templates WHERE id = $1 AND user_id = $2', [templateId, req.user.id]);
+    if (!rowCount) return res.status(400).json({ error: 'Unknown plan day' });
+  }
 
 
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
     const { rows: [w] } = await client.query(
-      `INSERT INTO workouts (user_id, name)
-       VALUES ($1, $2)
+      `INSERT INTO workouts (user_id, name, template_id, planned_for)
+       VALUES ($1, $2, $3, $4)
        RETURNING id`,
-      [req.user.id, name.trim()]
+      [req.user.id, name.trim(), templateId, plannedFor]
     );
 
     for (const [i, ex] of exercises.entries()) {

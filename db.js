@@ -128,6 +128,8 @@ async function init() {
     -- Perceived effort for the whole session, 1 (very easy) to 10 (max effort); skipped = declined to rate.
     ALTER TABLE workouts ADD COLUMN IF NOT EXISTS effort SMALLINT CHECK (effort BETWEEN 1 AND 10);
     ALTER TABLE workouts ADD COLUMN IF NOT EXISTS effort_skipped BOOLEAN NOT NULL DEFAULT false;
+    -- The planner day a workout was started from (with template_id), so the calendar can mark it done.
+    ALTER TABLE workouts ADD COLUMN IF NOT EXISTS planned_for DATE;
 
     CREATE TABLE IF NOT EXISTS workout_plans (
       id SERIAL PRIMARY KEY,

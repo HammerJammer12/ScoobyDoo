@@ -61,7 +61,7 @@ test('PostgreSQL posts, tags, feed visibility, and likes', { skip: !databaseUrl 
       assert.equal(list.data.source, 'database');
       assert.deepEqual(list.data.workouts.map(w => w.id), [String(workoutIds[0])]);
       assert.equal((await request(`/api/workouts/${workoutIds[1]}`)).status, 404);
-      assert.deepEqual((await request(`/api/workouts/${workoutIds[0]}`)).data.workout.sets, []);
+      assert.deepEqual((await request(`/api/workouts/${workoutIds[0]}`)).data.workout.exercises.flatMap(e => e.sets), []);
     });
     await t.test('dashboard counts and latest three saved workouts are scoped to the signed-in user', async () => {
       const added = [];

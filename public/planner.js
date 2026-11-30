@@ -81,7 +81,7 @@ window.createPlannerView = (api) => {
         const workout = entryInfo(id);
         const item = document.createElement('li'); item.className = `plan-${colors(workout)}`;
         const dot = document.createElement('span'); dot.textContent = '●'; dot.setAttribute('aria-hidden','true');
-        const name = document.createElement('span'); name.textContent = workout?.name || 'Workout unavailable';
+        const name = document.createElement('span'); name.textContent = workout?.name || (String(id).startsWith('t') ? 'Deleted plan day' : 'Workout unavailable');
         const remove = document.createElement('button'); remove.type = 'button'; remove.textContent = '×'; remove.setAttribute('aria-label', `Remove ${name.textContent} from ${label}`);
         remove.addEventListener('click', () => { if (saving) return; plan.days[index].splice(position,1); changed(); render(); });
         item.append(dot, name);
@@ -198,6 +198,16 @@ window.createPlannerView = (api) => {
   $('planner-save').addEventListener('click', async () => {
     if (saving) return;
     if (!plan.name.trim()) { $('planner-status').textContent = 'Enter a plan name before saving.'; $('planner-name').focus(); return; }
+    // Plan days can be deleted from My plans; drop those entries so the save isn't rejected
+    let dropped = 0;
+    if (loaded) {
+      plan.days = plan.days.map(day => day.filter(id => {
+        const deleted = String(id).startsWith('t') && !entryInfo(id);
+        if (deleted) dropped++;
+        return !deleted;
+      }));
+    }
+    if (dropped) render();
     const active = version, payload = JSON.parse(JSON.stringify(plan)); saving = true;
     $('planner-save').disabled = true;
     try {
@@ -206,7 +216,8 @@ window.createPlannerView = (api) => {
       plan.id = id;
       // An edit made while the request was in flight still needs saving.
       dirty = JSON.stringify({...plan, id: undefined}) !== JSON.stringify({...payload, id: undefined});
-      render(); $('planner-status').textContent = dirty ? 'Previous version saved. Save again to keep your latest edits.' : 'Plan saved.';
+      render(); $('planner-status').textContent = (dirty ? 'Previous version saved. Save again to keep your latest edits.' : 'Plan saved.') +
+        (dropped ? ` Removed ${dropped} deleted plan day${dropped === 1 ? '' : 's'}.` : '');
     } catch (error) { if (active === version) $('planner-status').textContent = `Could not save plan: ${error.message}`; }
     finally { saving = false; $('planner-save').disabled = false; }
   });

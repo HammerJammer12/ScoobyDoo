@@ -37,6 +37,32 @@ router.get('/', async (req, res) => {
   res.json({ templates: await loadTemplates(req.user.id) });
 });
 
+// Workouts saved from plan days between two dates, so the planner calendar can mark days done.
+// GET /api/templates/completions?from=YYYY-MM-DD&to=YYYY-MM-DD (at most 62 days).
+// Workouts started from the calendar carry planned_for; ones started from My plans have only
+// completed_at, which is returned with a day of slack either side for the browser to place locally.
+function isDate(v) {
+  if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
+  const d = new Date(`${v}T00:00:00Z`);
+  return Number.isFinite(d.getTime()) && d.toISOString().slice(0, 10) === v;
+}
+router.get('/completions', async (req, res) => {
+  const { from, to } = req.query;
+  if (!isDate(from) || !isDate(to)) return res.status(400).json({ error: 'from and to must be dates (YYYY-MM-DD).' });
+  const span = (new Date(to) - new Date(from)) / 86400000;
+  if (span < 0 || span > 62) return res.status(400).json({ error: 'Choose a range of up to 62 days.' });
+  const { rows } = await pool.query(
+    `SELECT id AS workout_id, template_id, to_char(planned_for, 'YYYY-MM-DD') AS planned_for, completed_at
+       FROM workouts
+      WHERE user_id = $1 AND template_id IS NOT NULL
+        AND (planned_for BETWEEN $2::date AND $3::date
+             OR (planned_for IS NULL AND completed_at >= $2::date - 1 AND completed_at < $3::date + 2))
+      ORDER BY completed_at, id`,
+    [req.user.id, from, to]
+  );
+  res.json({ completions: rows });
+});
+
 router.get('/:id', async (req, res) => {
   if (!validId(req.params.id)) return res.status(400).json({ error: 'Invalid template id' });
   const [template] = await loadTemplates(req.user.id, Number(req.params.id));

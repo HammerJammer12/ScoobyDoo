@@ -32,28 +32,33 @@
     .legend { display: flex; align-items: center; gap: 3px; font-size: .75rem; color: #595959; margin-top: 8px; }
     .legend .cell { width: 12px; height: 12px; }
 
-    .bars { display: grid; grid-template-columns: max-content 1fr; gap: 8px 10px; align-items: center; }
+    .bars { display: grid; grid-template-columns: max-content 1fr max-content; grid-auto-flow: dense; gap: 8px 10px; align-items: center; }
     .bar-label { font-size: .9rem; }
-    .bar-track { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .bar-track { min-width: 0; grid-column: 2; }
     .bar { height: 14px; background: #242424; border-radius: 0 4px 4px 0; min-width: 2px; }
     .bar.none { background: transparent; border-left: 2px solid #aaa; border-radius: 0; }
-    .bar-value { font-size: .8rem; color: #595959; white-space: nowrap; }
+    .bar-value { font-size: .8rem; color: #595959; white-space: nowrap; grid-column: 3; }
 
+    #effort-chart-wrap { min-width: 120px; }
     .effort-chart { display: flex; align-items: flex-end; gap: 4px; height: 120px; border-bottom: 1px solid #aaa; padding-top: 4px; position: relative; }
-    .effort-chart .col { flex: 1; max-width: 28px; display: flex; align-items: flex-end; height: 100%; cursor: default; }
+    .effort-chart .col { flex: 1; display: flex; align-items: flex-end; height: 100%; cursor: default; }
     .effort-chart .col span { width: 100%; background: #242424; border-radius: 4px 4px 0 0; }
     .effort-chart .col:hover span, .effort-chart .col:focus span { background: #666; }
     .effort-axis { display: flex; justify-content: space-between; font-size: .75rem; color: #595959; margin-top: 4px; }
 
     table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
     th, td { text-align: right; padding: 6px 8px; border-bottom: 1px solid #ddd; }
-    th:first-child, td:first-child { text-align: left; }
+    th:first-child, td:first-child { text-align: left; white-space: nowrap; }
     th { font-size: .8rem; color: #595959; font-weight: 600; }
 
     .tip { position: fixed; z-index: 10; pointer-events: none; background: #242424; color: #fff; font-size: .8rem; padding: 6px 8px; border-radius: 4px; max-width: 220px; }
     @media (max-width: 40rem) {
       .tiles { grid-template-columns: repeat(2, 1fr); }
       .box { padding: 10px; }
+      /* Label and value on one line, the bar full width below */
+      .bars { grid-template-columns: 1fr max-content; gap: 2px 8px; }
+      .bar-value { grid-column: 2; }
+      .bar-track { grid-column: 1 / -1; margin-bottom: 8px; }
     }
   </style>
 </head>

@@ -87,9 +87,11 @@
           : g.daysSince === 1 ? 'last trained yesterday' : `last trained ${g.daysSince} days ago`;
       const bar = el('div', { className: `bar${g.sets ? '' : ' none'}` });
       bar.style.width = g.sets ? `${(100 * g.sets) / max}%` : '0';
-      const track = el('div', { className: 'bar-track' }, bar,
-        el('span', { className: 'bar-value', textContent: g.sets ? `${g.sets} · ${when}` : when }));
-      return [el('div', { className: 'bar-label', textContent: g.label }), track];
+      return [
+        el('div', { className: 'bar-label', textContent: g.label }),
+        el('span', { className: 'bar-value', textContent: g.sets ? `${plural(g.sets, 'set')} · ${when}` : when }),
+        el('div', { className: 'bar-track' }, bar),
+      ];
     }));
   }
 
@@ -104,6 +106,7 @@
     $('effort-chart-wrap').hidden = !s.length;
     if (!s.length) return;
     const shown = s.slice(-24); // keeps bars readable on a phone
+    $('effort-chart-wrap').style.maxWidth = `${shown.length * 32}px`; // so the date labels sit under the bars
     $('effort-chart').replaceChildren(...shown.map((w) => {
       const bar = el('span');
       bar.style.height = `${w.effort * 10}%`;

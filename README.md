@@ -82,6 +82,9 @@ docs/         Project plan (PLAN.md) and Excalidraw diagram
 | GET | `/api/templates/:id` | One of the user's templates (404 for anyone else's) |
 | GET | `/api/templates/completions?from=&to=` | Workouts saved from plan days in a date range (up to 62 days), for the planner's done marks |
 | DELETE | `/api/templates/:id` | Delete one of the user's templates |
+| GET | `/api/effort/pending` | The latest workout from the last 48 hours still waiting for an effort rating, or null |
+| PUT | `/api/effort/:workoutId` | Rate a workout `{ "effort": 1-10 }`, or `{ "skip": true }` to stop being asked |
+| GET | `/api/insights?weeks=4&tz=America/New_York` | Insights from the user's recent workouts (`weeks`: 4, 8 or 12) |
 
 Exercise data comes from [free-exercise-db](https://github.com/yuhonas/free-exercise-db) (public domain).
 
@@ -121,6 +124,23 @@ Start link to `/workouts/create/?template=ID&date=YYYY-MM-DD`; saving sends `tem
 with the workout (stored as `workouts.template_id` and `planned_for`), and the calendar then shows that day
 as Done, linking to the workout. Workouts started from My plans have no `plannedFor` and count on the day they
 were completed. The planner opens the most recently saved plan that includes today.
+
+### Effort and insights
+
+After a workout is saved, its page asks "How hard was this workout?" (1–10, or Skip). If that's ignored, the
+dashboard asks again for the latest unrated workout from the last 48 hours. Workouts logged before
+`completed_at` was added have no date, so they are never asked about and don't appear in insights.
+
+The insights page at `/insights/` uses `GET /api/insights`. The analysis lives in `lib/insights.js` (unit tested in
+`test/insights.test.js`) and returns, for the last 4, 8 or 12 whole weeks (Monday start, in the browser's time zone):
+
+- `totals`: workouts, sets, active days and leg days
+- `groups`: sets per muscle group (chest, back, shoulders, arms, legs, core) and days since each was last trained
+- `neglected`: groups untrained for 10+ days (only once there are at least 2 workouts)
+- `weeks`: workouts, leg days (legs are at least a third of the sets), sets and average effort per week
+- `effort`: rated sessions, average, last-3 average, trend, and `fatigued` when the last 3 average 8 or more
+- `days`: workouts and sets for every day, used by the activity heat map
+- `notes`: short plain-language takeaways shown at the top of the page
 
 All workout/post endpoints require a session. Workouts are scoped to their owner;
 workout tags are checked on the server before saving. Feed queries include only

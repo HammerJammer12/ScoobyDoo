@@ -80,6 +80,7 @@ docs/         Project plan (PLAN.md) and Excalidraw diagram
 | POST | `/api/recommendations/save` | Save a previewed plan as one workout template per day (login required) |
 | GET | `/api/templates` | Signed-in user's workout templates with their exercises and targets |
 | GET | `/api/templates/:id` | One of the user's templates (404 for anyone else's) |
+| GET | `/api/templates/completions?from=&to=` | Workouts saved from plan days in a date range (up to 62 days), for the planner's done marks |
 | DELETE | `/api/templates/:id` | Delete one of the user's templates |
 
 Exercise data comes from [free-exercise-db](https://github.com/yuhonas/free-exercise-db) (public domain).
@@ -113,6 +114,13 @@ with the top of the rep range as its target reps.
 
 Saved days are listed at `/my-plans/`. Start opens `/workouts/create/?template=ID`, which fills in the
 workout name, exercises, one row per target set and the target reps or seconds; the user adds weights and saves.
+
+Plan days can also go on the Planner calendar. A calendar day stores saved workout ids (`"12"`) and plan day
+ids prefixed with `t` (`"t12"`); `POST/PUT /api/plans` checks both belong to the user. A plan day shows a
+Start link to `/workouts/create/?template=ID&date=YYYY-MM-DD`; saving sends `templateId` and `plannedFor`
+with the workout (stored as `workouts.template_id` and `planned_for`), and the calendar then shows that day
+as Done, linking to the workout. Workouts started from My plans have no `plannedFor` and count on the day they
+were completed. The planner opens the most recently saved plan that includes today.
 
 All workout/post endpoints require a session. Workouts are scoped to their owner;
 workout tags are checked on the server before saving. Feed queries include only

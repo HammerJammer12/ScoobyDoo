@@ -47,10 +47,17 @@
       const w = data.workout ?? data;
       $('title').textContent = w.name;
       document.title = w.name;
-      if (w.createdAt) {
-        $('date').textContent = new Date(w.createdAt).toLocaleString();
+      const when = w.completedAt ?? w.createdAt;
+      if (when) {
+        $('date').textContent = new Date(when).toLocaleString(undefined, { dateStyle: 'full', timeStyle: 'short' });
         $('date').hidden = false;
       }
+      if (w.effort != null) {
+        $('effort-summary').textContent = `Effort: ${w.effort}/10`;
+        $('effort-summary').hidden = false;
+      }
+      $('edit').href = `/workouts/create/?edit=${encodeURIComponent(w.id)}`;
+      $('edit').hidden = false;
 
       for (const ex of w.exercises || []) {
         const card = document.createElement('div');

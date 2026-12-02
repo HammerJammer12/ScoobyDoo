@@ -61,7 +61,9 @@ docs/         Project plan (PLAN.md) and Excalidraw diagram
 | GET | `/api/me` | Current user (401 if logged out) |
 | GET | `/api/dashboard` | Own saved-workout, logged-set, and PR counts, latest 3 saved workouts, recent PRs (kg) and the user's `weightUnit` |
 | GET | `/api/workouts` | Signed-in user's saved workouts |
-| GET | `/api/workouts/:id` | Own workout with muscle metadata and recorded sets |
+| GET | `/api/workouts/:id` | Own workout with muscle metadata, recorded sets, `completedAt` and `effort` |
+| POST | `/api/workouts` | Save `{ name, exercises: [{ exerciseId, sets }] }`; optional `templateId` and `plannedFor` |
+| PUT | `/api/workouts/:id` | Edit own workout: same body, replacing its exercises and sets; optional `effort` (1–10 or null) |
 | GET | `/api/feed` | Latest 50 posts from self and accepted friends |
 | GET | `/api/posts/me` | Latest 50 posts authored by the signed-in user |
 | POST | `/api/posts` | Save `{ content, bodyPart }`; optional `workoutId` also supported |
@@ -124,6 +126,10 @@ Start link to `/workouts/create/?template=ID&date=YYYY-MM-DD`; saving sends `tem
 with the workout (stored as `workouts.template_id` and `planned_for`), and the calendar then shows that day
 as Done, linking to the workout. Workouts started from My plans have no `plannedFor` and count on the day they
 were completed. The planner opens the most recently saved plan that includes today.
+
+Saved workouts can be edited from their page (**Edit workout** opens `/workouts/create/?edit=ID`). Saving replaces the
+name, exercises and sets, and can change or clear the effort rating; when it was logged and the plan day and calendar
+date it came from stay the same, so calendar Done marks and insights keep their dates.
 
 ### Effort and insights
 

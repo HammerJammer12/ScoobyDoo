@@ -72,11 +72,8 @@ router.get('/exercises', wrap(async (_req, res) => {
   res.json({ exercises: rows });
 }));
 
-router.post('/workouts', wrap(async (req, res) => {
-  const err = validateBody(req.body);
-  if (err) return res.status(400).json({ error: err });
-  const { name, exercises, templateId = null, plannedFor = null } = req.body;
-
+// Checks every exercise exists and every set has the fields its tracking type needs; returns an error or null
+async function checkExercises(exercises) {
   const ids = [...new Set(exercises.map((e) => e.exerciseId))];
   const found = await pool.query(
     'SELECT id, name, tracking_type FROM exercises WHERE id = ANY($1::int[])',
@@ -86,18 +83,53 @@ router.post('/workouts', wrap(async (req, res) => {
 
   for (const ex of exercises) {
     const meta = byId.get(ex.exerciseId);
-    if (!meta) return res.status(400).json({ error: `Unknown exercise id ${ex.exerciseId}` });
+    if (!meta) return `Unknown exercise id ${ex.exerciseId}`;
     for (const set of ex.sets) {
       const setErr = validateSet(set, meta.tracking_type, meta.name);
-      if (setErr) return res.status(400).json({ error: setErr });
+      if (setErr) return setErr;
     }
   }
+  return null;
+}
+
+// Writes a workout's exercises and sets in order, inside the caller's transaction
+async function insertExercises(client, workoutId, exercises) {
+  for (const [i, ex] of exercises.entries()) {
+    const { rows: [we] } = await client.query(
+      `INSERT INTO workout_exercises (workout_id, exercise_id, position_in_workout)
+       VALUES ($1, $2, $3) RETURNING id`,
+      [workoutId, ex.exerciseId, i + 1]
+    );
+    for (const [j, set] of ex.sets.entries()) {
+      await client.query(
+        `INSERT INTO workout_sets
+           (workout_exercise_id, set_number, weight_kgs, reps, duration_secs, distance_meters)
+         VALUES ($1, $2, $3, $4, $5, $6)`,
+        [
+          we.id,
+          j + 1,
+          set.weightKgs ?? null,
+          set.reps ?? null,
+          set.durationSecs ?? null,
+          set.distanceMeters ?? null,
+        ]
+      );
+    }
+  }
+}
+
+router.post('/workouts', wrap(async (req, res) => {
+  const err = validateBody(req.body);
+  if (err) return res.status(400).json({ error: err });
+  const { name, exercises, templateId = null, plannedFor = null } = req.body;
+
+  const exErr = await checkExercises(exercises);
+  if (exErr) return res.status(400).json({ error: exErr });
   if (templateId != null) {
     const { rowCount } = await pool.query(
       'SELECT 1 FROM workout_templates WHERE id = $1 AND user_id = $2', [templateId, req.user.id]);
     if (!rowCount) return res.status(400).json({ error: 'Unknown plan day' });
   }
-
 
   const client = await pool.connect();
   try {
@@ -108,31 +140,60 @@ router.post('/workouts', wrap(async (req, res) => {
        RETURNING id`,
       [req.user.id, name.trim(), templateId, plannedFor]
     );
-
-    for (const [i, ex] of exercises.entries()) {
-      const { rows: [we] } = await client.query(
-        `INSERT INTO workout_exercises (workout_id, exercise_id, position_in_workout)
-         VALUES ($1, $2, $3) RETURNING id`,
-        [w.id, ex.exerciseId, i + 1]
-      );
-      for (const [j, set] of ex.sets.entries()) {
-        await client.query(
-          `INSERT INTO workout_sets
-             (workout_exercise_id, set_number, weight_kgs, reps, duration_secs, distance_meters)
-           VALUES ($1, $2, $3, $4, $5, $6)`,
-          [
-            we.id,
-            j + 1,
-            set.weightKgs ?? null,
-            set.reps ?? null,
-            set.durationSecs ?? null,
-            set.distanceMeters ?? null,
-          ]
-        );
-      }
-    }
+    await insertExercises(client, w.id, exercises);
     await client.query('COMMIT');
     res.status(201).json({ id: w.id });
+  } catch (e) {
+    await client.query('ROLLBACK');
+    throw e;
+  } finally {
+    client.release();
+  }
+}));
+
+// Edit a saved workout: same body as saving, replacing its name, exercises and sets.
+// Optional effort (1-10, or null to clear it). When it was logged, and the plan day and
+// calendar date it came from, stay as they were.
+router.put('/workouts/:id', wrap(async (req, res) => {
+  if (!/^\d+$/.test(req.params.id) || Number(req.params.id) < 1 || Number(req.params.id) > MAX_ID) {
+    return res.status(400).json({ error: 'Invalid workout id' });
+  }
+  const err = validateBody(req.body);
+  if (err) return res.status(400).json({ error: err });
+  const { name, exercises } = req.body;
+  const hasEffort = Object.hasOwn(req.body, 'effort');
+  const { effort } = req.body;
+  if (hasEffort && effort !== null && !(Number.isInteger(effort) && effort >= 1 && effort <= 10)) {
+    return res.status(400).json({ error: 'Effort must be a whole number from 1 to 10, or null' });
+  }
+
+  const exErr = await checkExercises(exercises);
+  if (exErr) return res.status(400).json({ error: exErr });
+
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    // Lock the row so two edits of the same workout can't interleave their set inserts
+    const { rows: [w] } = await client.query(
+      'SELECT id FROM workouts WHERE id = $1 AND user_id = $2 FOR UPDATE',
+      [Number(req.params.id), req.user.id]
+    );
+    if (!w) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ error: 'Workout not found' });
+    }
+    await client.query('UPDATE workouts SET name = $2 WHERE id = $1', [w.id, name.trim()]);
+    if (hasEffort) {
+      // Rating it also ends the "how hard was it?" prompt; clearing keeps any earlier skip
+      await client.query(
+        'UPDATE workouts SET effort = $2, effort_skipped = effort_skipped AND $2::smallint IS NULL WHERE id = $1',
+        [w.id, effort]
+      );
+    }
+    await client.query('DELETE FROM workout_exercises WHERE workout_id = $1', [w.id]);
+    await insertExercises(client, w.id, exercises);
+    await client.query('COMMIT');
+    res.json({ id: w.id });
   } catch (e) {
     await client.query('ROLLBACK');
     throw e;

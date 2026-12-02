@@ -17,6 +17,8 @@
   // Set when the form was filled from a plan day: which one, and (from the planner) the day it was planned for
   let templateId = null;
   let plannedFor = null;
+  // Set when editing a saved workout (/workouts/create/?edit=ID)
+  let editId = null;
 
   async function api(method, url, body) {
     const res = await fetch(url, {
@@ -125,6 +127,20 @@
     return exEl;
   }
 
+  // Adds an exercise with one row per set, each filled from { weightKgs, reps, durationSecs, distanceMeters }
+  function fillExercise(exerciseId, sets) {
+    const exEl = addExercise();
+    exEl.querySelector('select').value = String(exerciseId);
+    const setsEl = exEl.querySelector('.sets');
+    setsEl.innerHTML = '';
+    for (const values of sets.length ? sets : [{}]) {
+      addSetRow(exEl);
+      for (const input of setsEl.lastElementChild.querySelectorAll('input')) {
+        if (values[input.dataset.key] != null) input.value = Number(values[input.dataset.key]);
+      }
+    }
+  }
+
   // Fills the form from a saved template (/workouts/create/?template=ID): the name, each exercise,
   // one row per target set, with target reps or seconds filled in. Weights are left for the user.
   async function loadTemplate(id) {
@@ -132,17 +148,24 @@
     templateId = template.id;
     $('w-name').value = template.name;
     for (const t of template.exercises) {
-      const exEl = addExercise();
-      const select = exEl.querySelector('select');
-      select.value = String(t.exercise_id);
-      const setsEl = exEl.querySelector('.sets');
-      setsEl.innerHTML = '';
-      for (let i = 0; i < (t.target_sets || 1); i++) addSetRow(exEl);
-      for (const input of setsEl.querySelectorAll('input')) {
-        if (input.dataset.key === 'reps' && t.target_reps) input.value = t.target_reps;
-        if (input.dataset.key === 'durationSecs' && t.target_duration) input.value = t.target_duration;
-      }
+      const target = { reps: t.target_reps, durationSecs: t.target_duration };
+      fillExercise(t.exercise_id, Array.from({ length: t.target_sets || 1 }, () => target));
     }
+  }
+
+  // Fills the form from a saved workout to edit it (/workouts/create/?edit=ID)
+  async function loadWorkout(id) {
+    const { workout } = await api('GET', `/api/workouts/${encodeURIComponent(id)}`);
+    editId = workout.id;
+    document.title = `Edit ${workout.name}`;
+    $('heading').textContent = 'Edit workout';
+    $('back').textContent = '← Back to workout';
+    $('back').href = `/workouts/${workout.id}`;
+    $('save').textContent = 'Save changes';
+    $('w-name').value = workout.name;
+    $('w-effort').value = workout.effort ?? '';
+    $('effort-field').hidden = false;
+    for (const ex of workout.exercises) fillExercise(ex.exerciseId, ex.sets);
   }
 
   function collect() {
@@ -173,11 +196,10 @@
     const btn = $('save');
     btn.disabled = true;
     try {
-      const { id}  = await api('POST', '/api/workouts', {
-        name: $('w-name').value.trim(),
-        exercises: collect(),
-        ...(templateId && { templateId, plannedFor }),
-      });
+      const workout = { name: $('w-name').value.trim(), exercises: collect() };
+      const { id } = editId
+        ? await api('PUT', `/api/workouts/${editId}`, { ...workout, effort: $('w-effort').value ? Number($('w-effort').value) : null })
+        : await api('POST', '/api/workouts', { ...workout, ...(templateId && { templateId, plannedFor }) });
       window.location.href = `/workouts/${id}`;
     } catch (ex) {
       if (ex.status === 401) { window.location.href = '/'; return; }
@@ -192,6 +214,15 @@
       ({ exercises } = await api('GET', '/api/exercises'));
       if (!exercises.length) return showError('No exercises in database');
       const params = new URLSearchParams(window.location.search);
+      if (/^\d+$/.test(params.get('edit') || '')) {
+        try {
+          return await loadWorkout(params.get('edit'));
+        } catch (ex) {
+          if (ex.status === 401) throw ex;
+          $('save').disabled = true; // never fall back to saving it as a new workout
+          return showError(`Could not load that workout: ${ex.message}`);
+        }
+      }
       const fromTemplate = params.get('template');
       if (!fromTemplate) return addExercise();
       if (/^\d{4}-\d{2}-\d{2}$/.test(params.get('date') || '')) plannedFor = params.get('date');

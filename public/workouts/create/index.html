@@ -8,13 +8,21 @@
 </head>
 <body>
 <main>
-  <p><a href="/">&larr; Home</a></p>
-  <h1>Create Workout</h1>
+  <p><a id="back" href="/">&larr; Home</a></p>
+  <h1 id="heading">Create Workout</h1>
 
   <form id="workout-form" novalidate>
     <div class="card">
       <label for="w-name">Workout name</label>
       <input id="w-name" maxlength="100" placeholder="Push day" required>
+      <div id="effort-field" hidden>
+        <label for="w-effort">Effort</label>
+        <select id="w-effort">
+          <option value="">Not rated</option>
+          <option>1</option><option>2</option><option>3</option><option>4</option><option>5</option>
+          <option>6</option><option>7</option><option>8</option><option>9</option><option>10</option>
+        </select>
+      </div>
     </div>
 
     <div id="exercises"></div>

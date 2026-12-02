@@ -72,11 +72,8 @@ router.get('/exercises', wrap(async (_req, res) => {
   res.json({ exercises: rows });
 }));
 
-router.post('/workouts', wrap(async (req, res) => {
-  const err = validateBody(req.body);
-  if (err) return res.status(400).json({ error: err });
-  const { name, exercises, templateId = null, plannedFor = null } = req.body;
-
+// Checks every exercise exists and every set has the fields its tracking type needs; returns an error or null
+async function checkExercises(exercises) {
   const ids = [...new Set(exercises.map((e) => e.exerciseId))];
   const found = await pool.query(
     'SELECT id, name, tracking_type FROM exercises WHERE id = ANY($1::int[])',
@@ -86,18 +83,53 @@ router.post('/workouts', wrap(async (req, res) => {
 
   for (const ex of exercises) {
     const meta = byId.get(ex.exerciseId);
-    if (!meta) return res.status(400).json({ error: `Unknown exercise id ${ex.exerciseId}` });
+    if (!meta) return `Unknown exercise id ${ex.exerciseId}`;
     for (const set of ex.sets) {
       const setErr = validateSet(set, meta.tracking_type, meta.name);
-      if (setErr) return res.status(400).json({ error: setErr });
+      if (setErr) return setErr;
     }
   }
+  return null;
+}
+
+// Writes a workout's exercises and sets in order, inside the caller's transaction
+async function insertExercises(client, workoutId, exercises) {
+  for (const [i, ex] of exercises.entries()) {
+    const { rows: [we] } = await client.query(
+      `INSERT INTO workout_exercises (workout_id, exercise_id, position_in_workout)
+       VALUES ($1, $2, $3) RETURNING id`,
+      [workoutId, ex.exerciseId, i + 1]
+    );
+    for (const [j, set] of ex.sets.entries()) {
+      await client.query(
+        `INSERT INTO workout_sets
+           (workout_exercise_id, set_number, weight_kgs, reps, duration_secs, distance_meters)
+         VALUES ($1, $2, $3, $4, $5, $6)`,
+        [
+          we.id,
+          j + 1,
+          set.weightKgs ?? null,
+          set.reps ?? null,
+          set.durationSecs ?? null,
+          set.distanceMeters ?? null,
+        ]
+      );
+    }
+  }
+}
+
+router.post('/workouts', wrap(async (req, res) => {
+  const err = validateBody(req.body);
+  if (err) return res.status(400).json({ error: err });
+  const { name, exercises, templateId = null, plannedFor = null } = req.body;
+
+  const exErr = await checkExercises(exercises);
+  if (exErr) return res.status(400).json({ error: exErr });
   if (templateId != null) {
     const { rowCount } = await pool.query(
       'SELECT 1 FROM workout_templates WHERE id = $1 AND user_id = $2', [templateId, req.user.id]);
     if (!rowCount) return res.status(400).json({ error: 'Unknown plan day' });
   }
-
 
   const client = await pool.connect();
   try {
@@ -108,29 +140,7 @@ router.post('/workouts', wrap(async (req, res) => {
        RETURNING id`,
       [req.user.id, name.trim(), templateId, plannedFor]
     );
-
-    for (const [i, ex] of exercises.entries()) {
-      const { rows: [we] } = await client.query(
-        `INSERT INTO workout_exercises (workout_id, exercise_id, position_in_workout)
-         VALUES ($1, $2, $3) RETURNING id`,
-        [w.id, ex.exerciseId, i + 1]
-      );
-      for (const [j, set] of ex.sets.entries()) {
-        await client.query(
-          `INSERT INTO workout_sets
-             (workout_exercise_id, set_number, weight_kgs, reps, duration_secs, distance_meters)
-           VALUES ($1, $2, $3, $4, $5, $6)`,
-          [
-            we.id,
-            j + 1,
-            set.weightKgs ?? null,
-            set.reps ?? null,
-            set.durationSecs ?? null,
-            set.distanceMeters ?? null,
-          ]
-        );
-      }
-    }
+    await insertExercises(client, w.id, exercises);
     await client.query('COMMIT');
     res.status(201).json({ id: w.id });
   } catch (e) {

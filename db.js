@@ -458,6 +458,7 @@ module.exports = {
   createPost,
   setPostLike,
   getDashboard,
+  getWorkoutHistory,
   saveOnboarding,
   getOnboarding
 };

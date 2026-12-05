@@ -17,6 +17,8 @@ window.createDashboardView = (api) => {
     $('dashboard-achievements').replaceChildren();
     $('dashboard-achievements-empty').hidden = false;
     $('dashboard-notifications').textContent = 'No notifications to show.';
+    $('dashboard-effort').hidden = true;
+    $('dashboard-effort').replaceChildren();
     $('progress-dialog').close();
     $('workout-history-dialog').close();
     for (const key of ['workout', 'set', 'pr']) $(`dashboard-${key}-count`).textContent = '—';
@@ -50,13 +52,36 @@ window.createDashboardView = (api) => {
       try {
         const { workout: selected } = await api('GET', `/api/workouts/${encodeURIComponent(workout.id)}`);
         if (activeVersion !== version || request !== currentRequest) return;
-        details.textContent = `Primary muscle: ${selected.primary_muscle}. Also active: ${selected.secondary_muscles.join(', ') || 'Not specified'}.`;
+
+        const names = (selected.exercises || []).map((e) => e.name).join(', ');
+        const muscles = new Set((selected.exercises || []).map((e) => e.primaryMuscle).filter(Boolean));
+        const primary = selected.primary_muscle ?? [...muscles].join(', ') ?? 'Not specified';
+        const secondary = (selected.secondary_muscles || []).join(', ') || 'Not specified';
+        
+        details.textContent = `Exercises: ${names || 'None'}. Primary muscle: ${primary || 'Not specified'}. Also active: ${secondary}.`;
       } catch (error) {
         if (activeVersion === version && request === currentRequest) details.textContent = `Could not load details: ${error.message}`;
       }
     });
     item.append(heading, summary, button, details);
     return item;
+  }
+
+  // Backup for the prompt on the workout page: a recent workout that was never rated or skipped
+  async function loadEffortPrompt(activeVersion) {
+    try {
+      const { workout } = await api('GET', '/api/effort/pending');
+      if (!workout || activeVersion !== version) return;
+      const done = new Date(workout.completed_at);
+      const today = new Date().toDateString() === done.toDateString();
+      const when = today ? 'today' : done.toLocaleDateString(undefined, { weekday: 'long' });
+      $('dashboard-effort').replaceChildren(EffortPrompt.render(workout, {
+        question: `How hard was ${workout.name} (${when})?`,
+      }));
+      $('dashboard-effort').hidden = false;
+    } catch {
+      // Optional; the rest of the dashboard does not depend on it
+    }
   }
 
   async function load() {
@@ -92,6 +117,7 @@ window.createDashboardView = (api) => {
         $('dashboard-achievements').appendChild(item);
       }
       if (records.length) $('dashboard-notifications').textContent = `Latest personal record: ${records[0].exercise_name}`;
+      loadEffortPrompt(activeVersion);
       status.textContent = '';
     } catch (error) {
       if (activeVersion !== version) return;
@@ -115,9 +141,11 @@ window.createDashboardView = (api) => {
     try {
       const { workouts } = await api('GET', '/api/workouts');
       if (activeVersion !== version) return;
-      for (const workout of [...workouts].reverse()) {
+      for (const workout of workouts) {
         const item = document.createElement('li');
-        item.textContent = `${workout.name} · ${workout.primary_muscle}`;
+        const exercises = `${workout.exerciseCount} exercise${workout.exerciseCount === 1 ? '' : 's'}`;
+        const sets = `${workout.setCount} set${workout.setCount === 1 ? '' : 's'}`;
+        item.textContent = `${workout.name} · ${exercises} · ${sets}`;
         history.appendChild(item);
       }
       historyStatus.textContent = workouts.length ? 'Shown in save order.' : 'No saved workouts yet.';

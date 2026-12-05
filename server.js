@@ -216,7 +216,23 @@ app.get('/api/exercises', async (req, res) => {
   });
 });
 
+app.use('/api/templates', requireAuth, require('./routes/templates'));
+app.use('/api/effort', requireAuth, require('./routes/effort'));
+app.use('/api/insights', requireAuth, require('./routes/insights'));
 app.use('/api', require('./routes/recommendations')({ requireAuth }));
+
+const workoutPages = path.join(__dirname, 'public', 'workouts');
+
+app.get('/workouts', (_req, res) =>
+  res.sendFile(path.join(workoutPages, 'history', 'workouts.html')));
+
+app.get('/workouts/create', (_req, res) =>
+  res.sendFile(path.join(workoutPages, 'create', 'index.html')));
+
+app.get('/workouts/:id', (req, res, next) => {
+  if (!/^\d+$/.test(req.params.id)) return next();
+  res.sendFile(path.join(workoutPages, 'details', 'workout.html'));
+});
 
 app.use(express.static(path.join(__dirname, 'public')));
 

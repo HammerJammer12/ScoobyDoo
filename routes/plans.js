@@ -2,6 +2,9 @@ const express = require('express');
 const { pool } = require('../db');
 const router = express.Router();
 const validId = id => ['string', 'number'].includes(typeof id) && /^\d+$/.test(String(id)) && Number(id) > 0 && Number(id) <= 2147483647;
+// A day entry is a saved workout id ("12") or a plan day (workout template) id prefixed with t ("t12").
+const isTemplate = entry => typeof entry === 'string' && entry.startsWith('t');
+const validEntry = entry => isTemplate(entry) ? validId(entry.slice(1)) : validId(entry);
 
 function validatePlan(body) {
   const { name, type, startDate, days } = body || {};
@@ -13,7 +16,7 @@ function validatePlan(body) {
   if (type === 'weekly' && date.getUTCDay() !== 1) return 'Weekly plans start on Monday.';
   if (type === 'monthly' && date.getUTCDate() !== 1) return 'Monthly plans start on the first day.';
   const length = type === 'weekly' ? 7 : new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0)).getUTCDate();
-  if (!Array.isArray(days) || days.length !== length || days.some(day => !Array.isArray(day) || day.length > 10 || day.some(id => !validId(id)))) return 'Use up to 10 workouts per day, with one entry for every day.';
+  if (!Array.isArray(days) || days.length !== length || days.some(day => !Array.isArray(day) || day.length > 10 || day.some(id => !validEntry(id)))) return 'Use up to 10 workouts per day, with one entry for every day.';
   return null;
 }
 router.get('/', async (req, res) => {
@@ -31,15 +34,18 @@ async function save(req, res) {
   const error = validatePlan(req.body);
   if (error) return res.status(400).json({ error });
   const { name, type, startDate, days } = req.body;
-  const ids = [...new Set(days.flat().map(Number))];
+  const entries = days.flat();
+  const ids = [...new Set(entries.filter(e => !isTemplate(e)).map(Number))];
+  const templateIds = [...new Set(entries.filter(isTemplate).map(e => Number(e.slice(1))))];
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
     // Lock referenced workouts through the save so ownership cannot change mid-request.
     const { rows } = await client.query('SELECT id FROM workouts WHERE user_id=$1 AND id=ANY($2::integer[]) FOR SHARE', [req.user.id, ids]);
-    if (rows.length !== ids.length) {
+    const { rows: templates } = await client.query('SELECT id FROM workout_templates WHERE user_id=$1 AND id=ANY($2::integer[]) FOR SHARE', [req.user.id, templateIds]);
+    if (rows.length !== ids.length || templates.length !== templateIds.length) {
       await client.query('ROLLBACK');
-      return res.status(400).json({ error: 'Choose workouts from your own saved workouts.' });
+      return res.status(400).json({ error: 'Choose workouts from your own saved workouts and plan days.' });
     }
     const values = [req.user.id, name.trim(), type, startDate, JSON.stringify(days.map(day => day.map(String)))];
     const result = req.params.id

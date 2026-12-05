@@ -16,6 +16,14 @@ const MAX_EXERCISES = 30;
 const MAX_SETS = 30;
 
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
+const MAX_ID = 2 ** 31 - 1;
+
+// 'YYYY-MM-DD' that is a real calendar date
+function isDate(v) {
+  if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
+  const d = new Date(`${v}T00:00:00Z`);
+  return Number.isFinite(d.getTime()) && d.toISOString().slice(0, 10) === v;
+}
 
 function validateBody(body) {
   if (!body || typeof body !== 'object') return 'Body must be a JSON object';
@@ -23,6 +31,11 @@ function validateBody(body) {
   if (body.name.length > 100) return 'Workout name is too long (max 100)';
   if (!Array.isArray(body.exercises) || body.exercises.length === 0) return 'Add at least one exercise';
   if (body.exercises.length > MAX_EXERCISES) return `Too many exercises (max ${MAX_EXERCISES})`;
+
+  // Optional: the saved plan day this was started from, and the calendar day it was planned for
+  if (body.templateId != null && !(Number.isInteger(body.templateId) && body.templateId >= 1 && body.templateId <= MAX_ID)) return 'Invalid templateId';
+  if (body.plannedFor != null && !isDate(body.plannedFor)) return 'plannedFor must be a date (YYYY-MM-DD)';
+  if (body.plannedFor != null && body.templateId == null) return 'plannedFor needs a templateId';
 
   for (const ex of body.exercises) {
     if (!ex || !Number.isInteger(ex.exerciseId)) return 'Each exercise needs a valid exerciseId';
@@ -58,7 +71,7 @@ router.get('/exercises', wrap(async (_req, res) => {
 router.post('/workouts', wrap(async (req, res) => {
   const err = validateBody(req.body);
   if (err) return res.status(400).json({ error: err });
-  const { name, exercises } = req.body;
+  const { name, exercises, templateId = null, plannedFor = null } = req.body;
 
   const ids = [...new Set(exercises.map((e) => e.exerciseId))];
   const found = await pool.query(
@@ -74,16 +87,20 @@ router.post('/workouts', wrap(async (req, res) => {
       const setErr = validateSet(set, meta.tracking_type, meta.name);
       if (setErr) return res.status(400).json({ error: setErr });
     }
+  }  if (templateId != null) {
+    const { rowCount } = await pool.query(
+      'SELECT 1 FROM workout_templates WHERE id = $1 AND user_id = $2', [templateId, req.user.id]);
+    if (!rowCount) return res.status(400).json({ error: 'Unknown plan day' });
   }
 
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
     const { rows: [w] } = await client.query(
-      `INSERT INTO workouts (user_id, name)
-       VALUES ($1, $2)
+      `INSERT INTO workouts (user_id, name, template_id, planned_for)
+       VALUES ($1, $2, $3, $4)
        RETURNING id`,
-      [req.user.id, name.trim()]
+      [req.user.id, name.trim(), templateId, plannedFor]
     );
 
     for (const [i, ex] of exercises.entries()) {
@@ -116,92 +133,6 @@ router.post('/workouts', wrap(async (req, res) => {
   } finally {
     client.release();
   }
-}));
-
-router.get('/workouts', wrap(async (req, res) => {
-  const { rows } = await pool.query(
-    `SELECT w.id,
-            w.name,
-            COUNT(DISTINCT we.id)::int AS exercise_count,
-            COUNT(ws.id)::int          AS set_count
-       FROM workouts w
-       LEFT JOIN workout_exercises we ON we.workout_id = w.id
-       LEFT JOIN workout_sets ws      ON ws.workout_exercise_id = we.id
-      WHERE w.user_id = $1
-      GROUP BY w.id
-      ORDER BY w.id DESC`,
-    [req.user.id]
-  );
-
-  res.json({
-    workouts: rows.map((r) => ({
-      id: r.id,
-      name: r.name,
-      exerciseCount: r.exercise_count,
-      setCount: r.set_count,
-    })),
-  });
-}));
-
-router.get('/workouts/:id', wrap(async (req, res) => {
-  const id = Number(req.params.id);
-  if (!Number.isInteger(id)) {
-    return res.status(400).json({ error: 'Invalid workout id' });
-  }
-
-  const { rows: [workout] } = await pool.query(
-    'SELECT id, name FROM workouts WHERE id = $1 AND user_id = $2',
-    [id, req.user.id]
-  );
-
-  if (!workout) return res.status(404).json({ error: 'Workout not found' });
-
-  const { rows } = await pool.query(
-    `SELECT we.id AS workout_exercise_id,
-            we.position_in_workout,
-            e.id AS exercise_id,
-            e.name,
-            e.primary_muscle,
-            e.tracking_type,
-            ws.set_number,
-            ws.weight_kgs,
-            ws.reps,
-            ws.duration_secs,
-            ws.distance_meters
-       FROM workout_exercises we
-       JOIN exercises e ON e.id = we.exercise_id
-       LEFT JOIN workout_sets ws ON ws.workout_exercise_id = we.id
-      WHERE we.workout_id = $1
-      ORDER BY we.position_in_workout, ws.set_number`,
-    [id]
-  );
-
-  const exercises = [];
-  const byWe = new Map();
-  for (const r of rows) {
-    let ex = byWe.get(r.workout_exercise_id);
-    if (!ex) {
-      ex = {
-        exerciseId: r.exercise_id,
-        name: r.name,
-        primaryMuscle: r.primary_muscle,
-        trackingType: r.tracking_type,
-        sets: [],
-      };
-      byWe.set(r.workout_exercise_id, ex);
-      exercises.push(ex);
-    }
-    if (r.set_number != null) {
-      const set = { setNumber: r.set_number };
-      if (r.weight_kgs != null) set.weightKgs = r.weight_kgs;
-      if (r.reps != null) set.reps = r.reps;
-      if (r.duration_secs != null) set.durationSecs = r.duration_secs;
-      if (r.distance_meters != null) set.distanceMeters = r.distance_meters;
-      ex.sets.push(set);
-    }
-  }
-
-  res.json({ id: workout.id, name: workout.name, exercises });
 }));
 
 module.exports = router;

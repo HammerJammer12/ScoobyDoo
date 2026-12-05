@@ -93,7 +93,7 @@ Render supplies `PORT`, so do not set it.
 
 - **Nothing changes in your local `.env`.** Keep pointing `DATABASE_URL` at your own local Postgres, with `DATABASE_SSL=false` and `NODE_ENV=development`. The production values live only in Render's environment settings.
 - **Do not set `NODE_ENV=production` locally.** Cookies become HTTPS-only and login silently stops working on `http://localhost`.
-- **Merging to `main` deploys to production** (if Render is connected to GitHub; otherwise someone clicks Manual Deploy). Run `npm test` before merging.
+- **Merging to `main` does not deploy automatically.** The service was deployed from the public Git URL, so after a merge someone with Render access must click **Manual Deploy → Deploy latest commit**. Run `npm test` before merging.
 - **Schema changes run against live data.** `init()` in `db.js` runs on every startup, so changes must be additive and re-runnable: `CREATE TABLE IF NOT EXISTS`, `ADD COLUMN IF NOT EXISTS`, and a default or nullable for new columns on existing tables.
 - **Database URLs are secrets.** Never commit them or paste them in chat. If you need production database access, ask to be added to the Render workspace.
 - **The app sleeps after 15 idle minutes.** The first load can take about a minute before a demo.
@@ -127,4 +127,5 @@ Fill this in during setup. Do not put database URLs or passwords here.
 | Database created | 2026-12-05 |
 | Database expires (created + 30 days) | 2027-01-04 |
 | Database deleted by Render (expiry + 14 days) | 2027-01-18 |
+| Deploy source | Public Git URL, `main`, manual redeploys |
 | Exercises seeded | 2026-12-05 (876) |

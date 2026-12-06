@@ -1,5 +1,5 @@
 const express = require('express');
-const { pool } = require('../db');
+const { pool, completeReachedGoals } = require('../db');
 
 const router = express.Router();
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
@@ -94,6 +94,7 @@ router.post('/workouts', wrap(async (req, res) => {
   }
 
   const client = await pool.connect();
+  let workoutId;
   try {
     await client.query('BEGIN');
     const { rows: [w] } = await client.query(
@@ -126,13 +127,22 @@ router.post('/workouts', wrap(async (req, res) => {
       }
     }
     await client.query('COMMIT');
-    res.status(201).json({ id: w.id });
+    workoutId = w.id;
   } catch (e) {
     await client.query('ROLLBACK');
     throw e;
   } finally {
     client.release();
   }
+
+  // The workout is saved; a problem checking goals must not turn that into an error.
+  let completedGoals = [];
+  try {
+    completedGoals = await completeReachedGoals(pool, req.user.id, workoutId, req.user.weight_unit);
+  } catch (e) {
+    console.error('Goal check failed for workout', workoutId, e);
+  }
+  res.status(201).json({ id: workoutId, completedGoals });
 }));
 
 module.exports = router;

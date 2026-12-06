@@ -130,7 +130,8 @@
     $('nav-user').textContent = user.username;
     $('welcome').textContent = `Welcome, ${user.username}. Here’s your training at a glance.`;
     feedView.initialize(user);
-    showView('dashboard', false);
+    // /#achievements opens the goals page directly (linked from the end-of-workout goal summary)
+    showView(window.location.hash === '#achievements' ? 'achievements' : 'dashboard', false);
   }
 
   function showLanding() {

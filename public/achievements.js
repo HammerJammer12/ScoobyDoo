@@ -3,21 +3,16 @@
 // Data sources:
 //  - Personal records and totals come from GET /api/dashboard (the same call dashboard.js makes).
 //    If that endpoint caps `recentAchievements`, swap load()'s fetch for a dedicated "all records" call.
-//  - Goals are stored in localStorage per username for now (there is no goals API yet).
-//
-// Things to confirm against your backend are in the CONFIG block below.
+//  - Goals live on the server (routes/goals.js). The server works out each goal's current result and progress
+//    from logged workouts, and marks goals complete when a saved workout reaches them.
 
 // ---------------------------------------------------------------------------
 // CONFIG
 // ---------------------------------------------------------------------------
-// Exercise catalog, the same endpoint the workout logger uses: { exercises: [{ id, name, tracking_type }] }.
-const EXERCISE_API = '/api/exercises?limit=100';
-
-// Endpoint returning every set the user has logged, so goals update themselves:
-//   { sets: [{ exercise_id, exercise_name, weight_kgs, reps, duration_secs, distance_meters, created_at }] }
-// (camelCase keys such as weightKgs are accepted too.) Leave null until that endpoint exists; goals then only
-// move when the user taps "Log result".
-const SETS_API = '/api/workouts/sets';
+// Exercise library search: { exercises: [{ id, name, tracking_type }] }. Searched as the user types, since the
+// library has hundreds of exercises.
+const EXERCISE_SEARCH_API = (q) => `/api/exercises?limit=25&q=${encodeURIComponent(q)}`;
+const GOALS_API = '/api/goals';
 
 // Which goal metrics make sense for each tracking_type the workout logger uses.
 const TRACKING_METRICS = {
@@ -28,7 +23,7 @@ const TRACKING_METRICS = {
 };
 
 // ---------------------------------------------------------------------------
-// Pure helpers (no DOM), kept on window.GoalMath so they can be tested on their own.
+// Pure helpers (no DOM) for reading and showing goal values, kept on window.GoalMath.
 // Base units: weight kg, distance metres, duration seconds, pace seconds per metre, speed metres per second.
 // ---------------------------------------------------------------------------
 window.GoalMath = (() => {
@@ -97,74 +92,8 @@ window.GoalMath = (() => {
     }
   }
 
-  // Fraction of the way from the starting result to the target, 0..1.
-  // With no starting result it falls back to a ratio (current/target, or target/current when lower is better).
-  function progress(metric, current, start, target) {
-    if (current == null) return 0;
-    const higher = METRICS[metric].better === 'higher';
-    if (higher ? current >= target : current <= target) return 1;
-    let pct;
-    if (start != null && start !== target) pct = (current - start) / (target - start);
-    else pct = higher ? current / target : target / current;
-    return Math.max(0, Math.min(1, pct));
-  }
-
-  const better = (metric, a, b) => (METRICS[metric].better === 'higher' ? a > b : a < b);
-
-  // Accepts the logger's camelCase keys or snake_case columns and returns one consistent shape.
-  function normalizeSet(raw) {
-    const num = (...keys) => {
-      for (const key of keys) if (raw[key] != null && raw[key] !== '') return Number(raw[key]);
-      return null;
-    };
-    return {
-      exerciseId: num('exercise_id', 'exerciseId'),
-      exerciseName: raw.exercise_name ?? raw.exerciseName ?? null,
-      weightKg: num('weight_kgs', 'weightKgs', 'weight_kg'),
-      reps: num('reps'),
-      durationSecs: num('duration_secs', 'durationSecs'),
-      distanceMeters: num('distance_meters', 'distanceMeters'),
-    };
-  }
-
-  function sameExercise(goal, set) {
-    if (goal.exerciseId != null && set.exerciseId != null) return goal.exerciseId === set.exerciseId;
-    return Boolean(set.exerciseName) && String(set.exerciseName).trim().toLowerCase() === String(goal.exercise).trim().toLowerCase();
-  }
-
-  // Best result for an exercise goal across all logged sets (null when none count).
-  // Conditions: weight goals can need N+ reps, rep goals can need a minimum weight, and time goals count sets run
-  // within -2%/+5% of the goal distance, scaled to exactly that distance at the same average pace.
-  function bestFromSets(goal, sets) {
-    const q = goal.qualifier || {};
-    const nearGoalDistance = (d) => d >= q.distance * 0.98 && d <= q.distance * 1.05;
-    const values = [];
-    for (const s of sets) {
-      if (!sameExercise(goal, s)) continue;
-      let v = null;
-      switch (goal.metric) {
-        case 'weight': if (s.weightKg > 0 && (!q.reps || s.reps >= q.reps)) v = s.weightKg; break;
-        case 'reps': if (s.reps > 0 && (!q.weight || s.weightKg >= q.weight - 0.01)) v = s.reps; break;
-        case 'volume': if (s.weightKg > 0 && s.reps > 0) v = s.weightKg * s.reps; break;
-        case 'duration': if (s.durationSecs > 0) v = s.durationSecs; break;
-        case 'distance': if (s.distanceMeters > 0) v = s.distanceMeters; break;
-        case 'time':
-          if (q.distance && s.distanceMeters > 0 && s.durationSecs > 0 && nearGoalDistance(s.distanceMeters)) v = s.durationSecs * (q.distance / s.distanceMeters);
-          break;
-        case 'pace':
-          if (s.distanceMeters > 0 && s.durationSecs > 0 && (!q.distance || nearGoalDistance(s.distanceMeters))) v = s.durationSecs / s.distanceMeters;
-          break;
-        case 'speed':
-          if (s.distanceMeters > 0 && s.durationSecs > 0 && (!q.distance || nearGoalDistance(s.distanceMeters))) v = s.distanceMeters / s.durationSecs;
-          break;
-        default: break;
-      }
-      if (v !== null && Number.isFinite(v)) values.push(v);
-    }
-    return values.length ? values.reduce((best, v) => (better(goal.metric, v, best) ? v : best)) : null;
-  }
-
-  return { DIST, METRICS, parseDuration, formatDuration, parseKind, formatKind, progress, better, fmtNumber, normalizeSet, bestFromSets };
+  // Progress and best results are worked out on the server (lib/goals.js).
+  return { DIST, METRICS, parseDuration, formatDuration, parseKind, formatKind, fmtNumber };
 })();
 
 // ---------------------------------------------------------------------------
@@ -172,80 +101,43 @@ window.GoalMath = (() => {
 // ---------------------------------------------------------------------------
 window.createAchievementsView = (api, getUser) => {
   const $ = (id) => document.getElementById(id);
-  const { METRICS, parseKind, formatKind, progress, better, normalizeSet, bestFromSets } = window.GoalMath;
+  const { METRICS, parseKind, formatKind } = window.GoalMath;
   let version = 0;
-  let data = { summary: null, records: [], unit: 'kg', sets: null };
-  let catalog = [];
+  let data = { totals: null, records: [], unit: 'kg' };
+  let catalog = new Map(); // lower-case exercise name -> { id, name, tracking_type }, filled by searches
+  let searchTimer = null;
   let goals = [];
   let loggingId = null;
 
   const COUNT_GOALS = {
     workouts: { key: 'saved_workouts', noun: 'workouts', label: 'Save more workouts' },
     sets: { key: 'logged_sets', noun: 'sets', label: 'Log more sets' },
-    prs: { key: 'personal_records', noun: 'PRs', label: 'Set more personal records' },
   };
-
-  // ---------- storage ----------
-  function storageKey() {
-    const user = getUser();
-    return user ? `workout-goals:${user.username}` : null;
-  }
-  function migrate(goal) {
-    // Goals saved by the first version of this page used type 'lift' with a record type.
-    if (goal.type !== 'lift') return goal;
-    const metric = goal.recordType === 'max_reps' ? 'reps' : goal.recordType === 'max_set_volume' ? 'volume' : 'weight';
-    return { id: goal.id, type: 'exercise', exercise: goal.exercise, metric, unit: 'km', target: goal.target, qualifier: null, start: null, manual: null, log: [], deadline: goal.deadline, createdAt: goal.createdAt, completedAt: goal.completedAt };
-  }
-  function readGoals() {
-    try {
-      const key = storageKey();
-      const parsed = key ? JSON.parse(localStorage.getItem(key) || '[]') : [];
-      return Array.isArray(parsed) ? parsed.map(migrate) : [];
-    } catch (error) {
-      return [];
-    }
-  }
-  function saveGoals() {
-    try {
-      const key = storageKey();
-      if (key) localStorage.setItem(key, JSON.stringify(goals));
-      return true;
-    } catch (error) {
-      $('goals-page-status').textContent = 'Could not save goals in this browser.';
-      return false;
-    }
-  }
 
   // ---------- formatting helpers ----------
   const weightOpts = () => ({ weightUnit: data.unit, formatWeight: (kg) => Units.formatWeight(kg, data.unit) });
   const fmt = (kind, value, distUnit) => formatKind(kind, value, { ...weightOpts(), distUnit });
   const parse = (kind, raw, distUnit) => parseKind(kind, raw, { ...weightOpts(), distUnit });
 
-  function typeLabel(type) {
-    if (type === 'max_reps') return 'Max reps';
-    if (type === 'max_set_volume') return 'Max set volume';
-    const text = String(type || 'record').replace(/_/g, ' ');
-    return text.charAt(0).toUpperCase() + text.slice(1);
-  }
-  // Same rules as the dashboard: reps are a count, everything else is kg shown in the user's unit.
-  function formatRecord(type, value) {
-    if (type === 'max_reps') return `${value} reps`;
-    return Units.formatWeight(value, data.unit) + (type === 'max_set_volume' ? ' total' : '');
+  const defaultDistUnit = () => (data.unit === 'lb' ? 'mi' : 'km');
+  const formatRecord = (record) => fmt(record.kind, record.value, defaultDistUnit()) + (record.type === 'max_set_volume' ? ' total' : '');
+  const shortDate = (when) => new Date(when).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+
+  // How far is left, e.g. "11 lb to go" or "0:20 to go".
+  function remainingText(goal) {
+    if (goal.type !== 'exercise') {
+      const left = goal.target - Number(goal.current || 0);
+      return left > 0 ? ` · ${left} to go` : '';
+    }
+    if (goal.current == null) return '';
+    const kind = METRICS[goal.metric].kind;
+    const left = Math.abs(goal.target - goal.current);
+    return left > 0 ? ` · ${kind === 'count' ? `${left} more reps` : `${fmt(kind, left, goal.unit)} to go`}` : '';
   }
 
   // ---------- goal maths ----------
-  // Best known result for an exercise goal: the better of what your logged sets show (when the sets endpoint is
-  // configured) and anything logged by hand on the goal.
-  function currentFor(goal) {
-    const candidates = [];
-    if (goal.manual != null) candidates.push(goal.manual);
-    if (data.sets) {
-      const fromSets = bestFromSets(goal, data.sets);
-      if (fromSets !== null) candidates.push(fromSets);
-    }
-    if (!candidates.length) return null;
-    return candidates.reduce((best, v) => (better(goal.metric, v, best) ? v : best));
-  }
+  // The server sends each goal's best result so far (from logged sets and results logged by hand).
+  const currentFor = (goal) => goal.current ?? null;
 
   function qualifierText(goal) {
     const q = goal.qualifier;
@@ -272,11 +164,11 @@ window.createAchievementsView = (api, getUser) => {
     if (goal.type === 'exercise') {
       const m = METRICS[goal.metric];
       const current = currentFor(goal);
-      pct = progress(goal.metric, current, goal.start, goal.target);
+      pct = goal.progress;
       label = current === null ? 'No result yet. Log one when you have it.' : `Best so far ${fmt(m.kind, current, goal.unit)}`;
     } else {
       const spec = COUNT_GOALS[goal.type];
-      const now = Number(data.summary?.[spec.key] || 0);
+      const now = Number(goal.current || 0);
       const needed = goal.target - goal.baseline;
       const done = Math.max(0, now - goal.baseline);
       pct = needed > 0 ? Math.min(1, done / needed) : 0;
@@ -289,7 +181,7 @@ window.createAchievementsView = (api, getUser) => {
       statusText = 'Completed';
     } else if (goal.deadline) {
       const end = new Date(`${goal.deadline}T23:59:59`).getTime();
-      const startTime = goal.createdAt || Date.now();
+      const startTime = goal.createdAt ? new Date(goal.createdAt).getTime() : Date.now();
       const now = Date.now();
       if (now > end) {
         status = 'overdue';
@@ -310,26 +202,18 @@ window.createAchievementsView = (api, getUser) => {
 
   // ---------- rendering ----------
   function renderTotals() {
-    const summary = data.summary || {};
-    $('achievements-workouts').textContent = summary.saved_workouts ?? '—';
-    $('achievements-sets').textContent = summary.logged_sets ?? '—';
-    $('achievements-prs').textContent = summary.personal_records ?? '—';
+    const totals = data.totals || {};
+    $('achievements-workouts').textContent = totals.workouts ?? '—';
+    $('achievements-week').textContent = totals.workouts_this_week ?? '—';
+    $('achievements-prs').textContent = totals.records ?? '—';
+    $('achievements-goals-done').textContent = totals.goals_completed ?? '—';
   }
 
   function renderGoals() {
     const list = $('goals-list');
     list.replaceChildren();
     $('goals-empty').hidden = goals.length > 0;
-    let changed = false;
-    const rendered = goals.map((goal) => {
-      const result = evaluate(goal);
-      if (result.status === 'done' && !goal.completedAt) {
-        goal.completedAt = Date.now();
-        changed = true;
-      }
-      return { goal, result };
-    });
-    if (changed) saveGoals();
+    const rendered = goals.map((goal) => ({ goal, result: evaluate(goal) }));
     rendered.sort((a, b) => (a.result.status === 'done') - (b.result.status === 'done'));
     for (const { goal, result } of rendered) {
       const texts = goalTexts(goal);
@@ -353,10 +237,19 @@ window.createAchievementsView = (api, getUser) => {
       const detail = document.createElement('p');
       detail.className = 'muted';
       const due = goal.deadline ? ` · Due ${new Date(`${goal.deadline}T12:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}` : '';
-      detail.textContent = `${result.label} (${Math.round(result.pct * 100)}%)${due}`;
+      detail.textContent = `${result.label} (${Math.round(result.pct * 100)}%)${remainingText(goal)}${due}`;
       const actions = document.createElement('div');
       actions.className = 'goal-actions';
-      if (goal.type === 'exercise') {
+      if (goal.completedAt) {
+        const when = new Date(goal.completedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+        detail.textContent = `Completed ${when}${goal.completedWorkoutId ? '' : ' (logged by hand)'}`;
+        if (goal.completedWorkoutId) {
+          const link = document.createElement('a');
+          link.href = `/workouts/${goal.completedWorkoutId}`;
+          link.textContent = 'See the workout';
+          actions.appendChild(link);
+        }
+      } else if (goal.type === 'exercise') {
         const log = document.createElement('button');
         log.type = 'button';
         log.textContent = 'Log result';
@@ -369,11 +262,17 @@ window.createAchievementsView = (api, getUser) => {
       remove.className = 'link-btn';
       remove.textContent = 'Delete';
       remove.setAttribute('aria-label', `Delete goal: ${texts.title}, ${texts.sub}`);
-      remove.addEventListener('click', () => {
-        goals = goals.filter((g) => g.id !== goal.id);
-        saveGoals();
-        renderGoals();
-        $('goals-page-status').textContent = 'Goal deleted.';
+      remove.addEventListener('click', async () => {
+        remove.disabled = true;
+        try {
+          await api('DELETE', `${GOALS_API}/${goal.id}`);
+          goals = goals.filter((g) => g.id !== goal.id);
+          renderGoals();
+          $('goals-page-status').textContent = 'Goal deleted.';
+        } catch (error) {
+          remove.disabled = false;
+          $('goals-page-status').textContent = `Could not delete that goal: ${error.message}`;
+        }
       });
       actions.appendChild(remove);
       item.append(top, sub, bar, detail, actions);
@@ -381,41 +280,52 @@ window.createAchievementsView = (api, getUser) => {
     }
   }
 
+  // One card per exercise, most recently improved first, with a "set a goal" shortcut on each record.
   function renderRecords() {
     const board = $('records-board');
     board.replaceChildren();
     const query = $('records-search').value.trim().toLowerCase();
     const byExercise = new Map();
     for (const record of data.records) {
-      if (query && !String(record.exercise_name).toLowerCase().includes(query)) continue;
-      if (!byExercise.has(record.exercise_name)) byExercise.set(record.exercise_name, new Map());
-      const types = byExercise.get(record.exercise_name);
-      const existing = types.get(record.record_type);
-      if (!existing || Number(record.value) > Number(existing.value)) types.set(record.record_type, record);
+      if (query && !String(record.exercise).toLowerCase().includes(query)) continue;
+      if (!byExercise.has(record.exerciseId)) byExercise.set(record.exerciseId, []);
+      byExercise.get(record.exerciseId).push(record);
     }
     $('records-empty').hidden = data.records.length > 0;
     $('records-none').hidden = !(data.records.length > 0 && byExercise.size === 0);
-    for (const [exercise, types] of byExercise) {
+    const weekAgo = Date.now() - 7 * 24 * 3600 * 1000;
+    for (const list of byExercise.values()) {
       const card = document.createElement('li');
       card.className = 'record-card';
       const heading = document.createElement('h3');
-      heading.textContent = exercise;
+      heading.textContent = list[0].exercise;
       const rows = document.createElement('ul');
       rows.className = 'record-rows';
-      for (const [type, record] of types) {
+      for (const record of list) {
         const row = document.createElement('li');
+        const fresh = record.achievedAt && new Date(record.achievedAt).getTime() > weekAgo;
         const badge = document.createElement('span');
-        badge.className = 'pr-badge';
-        badge.textContent = 'PR';
+        badge.className = fresh ? 'pr-badge pr-new' : 'pr-badge';
+        badge.textContent = fresh ? 'New' : 'PR';
         const text = document.createElement('span');
-        text.textContent = `${typeLabel(type)}: ${formatRecord(type, record.value)}`;
+        text.textContent = `${record.label}: ${formatRecord(record)}`;
         row.append(badge, text);
-        const when = record.achieved_at || record.created_at;
-        if (when && !Number.isNaN(new Date(when).getTime())) {
-          const date = document.createElement('small');
-          date.className = 'muted';
-          date.textContent = new Date(when).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
-          row.appendChild(date);
+        const meta = document.createElement('small');
+        meta.className = 'muted record-meta';
+        const link = document.createElement('a');
+        link.href = `/workouts/${record.workoutId}`;
+        link.textContent = record.achievedAt ? shortDate(record.achievedAt) : record.workoutName || 'See workout';
+        meta.append(link);
+        if (record.previous != null) meta.append(` · up from ${fmt(record.kind, record.previous, defaultDistUnit())}`);
+        row.appendChild(meta);
+        if (record.goalMetric) {
+          const aim = document.createElement('button');
+          aim.type = 'button';
+          aim.className = 'link-btn record-goal';
+          aim.textContent = 'Set a goal';
+          aim.setAttribute('aria-label', `Set a goal to beat ${record.exercise} ${record.label.toLowerCase()}`);
+          aim.addEventListener('click', () => openGoalDialog(record));
+          row.appendChild(aim);
         }
         rows.appendChild(row);
       }
@@ -434,26 +344,14 @@ window.createAchievementsView = (api, getUser) => {
   async function load() {
     clear();
     const activeVersion = version;
-    goals = readGoals();
     $('achievements-status').textContent = 'Loading your achievements…';
     try {
-      const [dashboard, exercises, setsResult] = await Promise.all([
-        api('GET', '/api/dashboard'),
-        EXERCISE_API ? api('GET', EXERCISE_API).catch(() => ({ exercises: [] })) : Promise.resolve({ exercises: [] }),
-        SETS_API ? api('GET', SETS_API).catch(() => null) : Promise.resolve(null),
-      ]);
+      const [achievements, goalResult] = await Promise.all([api('GET', '/api/achievements'), api('GET', GOALS_API)]);
       if (activeVersion !== version) return;
-      data = {
-        summary: dashboard.summary,
-        records: dashboard.recentAchievements || [],
-        unit: dashboard.weightUnit,
-        sets: setsResult ? (setsResult.sets || []).map(normalizeSet) : null,
-      };
-      catalog = exercises.exercises || [];
+      data = { totals: achievements.totals, records: achievements.records || [], unit: achievements.weightUnit };
+      goals = goalResult.goals || [];
       renderAll();
-      $('achievements-status').textContent = SETS_API && !setsResult
-        ? 'Could not load your logged sets, so goals will only use results you log by hand.'
-        : '';
+      $('achievements-status').textContent = '';
     } catch (error) {
       if (activeVersion !== version) return;
       $('achievements-status').textContent = `Could not load your achievements: ${error.message}`;
@@ -463,8 +361,9 @@ window.createAchievementsView = (api, getUser) => {
 
   function clear() {
     version += 1;
-    data = { summary: null, records: [], unit: 'kg', sets: null };
-    catalog = [];
+    data = { totals: null, records: [], unit: 'kg' };
+    catalog = new Map();
+    clearTimeout(searchTimer);
     goals = [];
     loggingId = null;
     $('achievements-status').textContent = '';
@@ -476,17 +375,38 @@ window.createAchievementsView = (api, getUser) => {
     $('goals-empty').hidden = true;
     $('records-empty').hidden = true;
     $('records-none').hidden = true;
-    for (const id of ['achievements-workouts', 'achievements-sets', 'achievements-prs']) $(id).textContent = '—';
+    for (const id of ['achievements-workouts', 'achievements-week', 'achievements-prs', 'achievements-goals-done']) $(id).textContent = '—';
     $('goal-dialog').close();
     $('goal-log-dialog').close();
   }
 
   // ---------- goal dialog ----------
-  const defaultDistUnit = () => (data.unit === 'lb' ? 'mi' : 'km');
-
   function findExercise(name) {
     const wanted = name.trim().toLowerCase();
-    return wanted ? catalog.find((e) => String(e.name).toLowerCase() === wanted) : null;
+    return wanted ? catalog.get(wanted) || null : null;
+  }
+
+  // Looks exercises up as the user types and offers them in the datalist.
+  function searchExercises() {
+    clearTimeout(searchTimer);
+    const query = $('goal-exercise').value.trim();
+    if (query.length < 2) return;
+    const activeVersion = version;
+    searchTimer = setTimeout(async () => {
+      try {
+        const { exercises = [] } = await api('GET', EXERCISE_SEARCH_API(query));
+        if (activeVersion !== version) return;
+        for (const e of exercises) catalog.set(String(e.name).toLowerCase(), e);
+        $('goal-exercise-list').replaceChildren(...exercises.map((e) => {
+          const option = document.createElement('option');
+          option.value = e.name;
+          return option;
+        }));
+        syncGoalForm();
+      } catch (error) {
+        // Searching is a convenience; the server still checks the name on save.
+      }
+    }, 200);
   }
 
   function allowedMetrics(name) {
@@ -495,20 +415,52 @@ window.createAchievementsView = (api, getUser) => {
     return mapped || Object.keys(METRICS);
   }
 
-  function openGoalDialog() {
+  // A next step up from a record, as the user would type it: +5 lb / +2.5 kg, +1 rep, about 10% further or longer,
+  // or about 5% faster pace.
+  function suggestTarget(record) {
+    const unit = defaultDistUnit();
+    const per = window.GoalMath.DIST[unit];
+    switch (record.goalMetric) {
+      case 'weight': {
+        const shown = Units.fromKg(record.value, data.unit);
+        const step = data.unit === 'lb' ? 5 : 2.5;
+        // Next round number, at least half a step above the record (159.8 lb -> 165, not 160)
+        const next = Math.ceil(shown / step) * step;
+        return String(next - shown < step / 2 ? next + step : next);
+      }
+      case 'volume': return String(Math.ceil(Units.fromKg(record.value, data.unit) * 1.05));
+      case 'reps': return String(record.value + 1);
+      case 'duration': return window.GoalMath.formatDuration(Math.ceil((record.value * 1.1) / 5) * 5);
+      case 'distance': return window.GoalMath.fmtNumber((record.value * 1.1) / per);
+      case 'pace': return window.GoalMath.formatDuration(record.value * 0.95 * per);
+      default: return '';
+    }
+  }
+
+  // from: optional record to aim past, which fills in the exercise, metric and a suggested target.
+  function openGoalDialog(from = null) {
     $('goal-form').reset();
     $('goal-error').hidden = true;
-    const names = new Set([...catalog.map((e) => e.name), ...data.records.map((r) => r.exercise_name)]);
-    $('goal-exercise-list').replaceChildren(...[...names].sort().map((name) => {
+    const known = new Map(data.records.map((r) => [r.exercise, r]));
+    for (const r of known.values()) catalog.set(r.exercise.toLowerCase(), { id: r.exerciseId, name: r.exercise, tracking_type: r.trackingType });
+    $('goal-exercise-list').replaceChildren(...[...known.keys()].sort().map((name) => {
       const option = document.createElement('option');
       option.value = name;
       return option;
     }));
     $('goal-unit').value = defaultDistUnit();
     $('goal-metric').dataset.allowed = '';
+    if (from && from.goalMetric) {
+      $('goal-kind').value = 'exercise';
+      $('goal-exercise').value = from.exercise;
+      syncGoalForm();
+      $('goal-metric').value = from.goalMetric;
+      syncGoalForm();
+      $('goal-target').value = suggestTarget(from);
+    }
     syncGoalForm();
     $('goal-dialog').showModal();
-    $('goal-kind').focus();
+    (from ? $('goal-target') : $('goal-kind')).focus();
   }
 
   const TARGET_HINTS = {
@@ -568,8 +520,9 @@ window.createAchievementsView = (api, getUser) => {
 
     $('goal-target-label').textContent = TARGET_HINTS[metric.kind]();
     $('goal-target').placeholder = TARGET_PLACEHOLDERS[metric.kind];
-    $('goal-exercise-hint').textContent = catalog.length && $('goal-exercise').value.trim() && !findExercise($('goal-exercise').value)
-      ? 'Not in the exercise list yet, so this goal only moves when you tap Log result.'
+    const typed = $('goal-exercise').value.trim();
+    $('goal-exercise-hint').textContent = typed && !findExercise(typed)
+      ? 'Pick an exercise from the suggestions so your logged workouts count toward it.'
       : '';
     syncPreview();
   }
@@ -583,7 +536,8 @@ window.createAchievementsView = (api, getUser) => {
       preview.textContent = '';
       return;
     }
-    const value = parse(metric.kind, raw, $('goal-unit').value);;
+    const value = parse(metric.kind, raw, $('goal-unit').value);
+    preview.textContent = Number.isNaN(value) ? '' : `Target: ${fmt(metric.kind, value, $('goal-unit').value)}`;
   }
 
   function showGoalError(message) {
@@ -591,7 +545,7 @@ window.createAchievementsView = (api, getUser) => {
     $('goal-error').hidden = false;
   }
 
-  function submitGoal(event) {
+  async function submitGoal(event) {
     event.preventDefault();
     $('goal-error').hidden = true;
     const kind = $('goal-kind').value;
@@ -600,7 +554,7 @@ window.createAchievementsView = (api, getUser) => {
       showGoalError('Pick a deadline that has not passed.');
       return;
     }
-    const goal = { id: `g${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, deadline, createdAt: Date.now() };
+    const body = { type: kind, deadline };
 
     if (kind === 'exercise') {
       const exercise = $('goal-exercise').value.trim();
@@ -621,25 +575,27 @@ window.createAchievementsView = (api, getUser) => {
       } else if (metric.qualifierRequired) {
         return showGoalError('Enter the distance for this goal.');
       }
-
-      Object.assign(goal, { type: 'exercise', exercise, exerciseId: findExercise(exercise)?.id ?? null, metric: metricKey, unit, target, qualifier, start: null, manual: null, log: [] });
-      // Progress is measured from wherever you already are when you set the goal.
-      goal.start = currentFor(goal);
+      const match = findExercise(exercise);
+      Object.assign(body, match ? { exerciseId: match.id } : { exercise }, { metric: metricKey, unit, target, qualifier });
     } else {
       const more = Number($('goal-count').value);
       if (!Number.isInteger(more) || more < 1) return showGoalError('Enter a whole number greater than zero.');
-      const baseline = Number(data.summary?.[COUNT_GOALS[kind].key] || 0);
-      Object.assign(goal, { type: kind, baseline, target: baseline + more });
+      body.more = more;
     }
 
-    goals.push(goal);
-    if (!saveGoals()) {
-      goals.pop();
-      return;
+    const save = $('goal-form').querySelector('button[type="submit"]');
+    if (save) save.disabled = true;
+    try {
+      const { goal } = await api('POST', GOALS_API, body);
+      goals.unshift(goal);
+      $('goal-dialog').close();
+      renderGoals();
+      $('goals-page-status').textContent = 'Goal added. Workouts you log will count toward it automatically.';
+    } catch (error) {
+      showGoalError(error.message);
+    } finally {
+      if (save) save.disabled = false;
     }
-    $('goal-dialog').close();
-    renderGoals();
-    $('goals-page-status').textContent = 'Goal added.';
   }
 
   // ---------- log-a-result dialog ----------
@@ -666,37 +622,41 @@ window.createAchievementsView = (api, getUser) => {
     $('goal-log-value').focus();
   }
 
-  function submitLog(event) {
+  async function submitLog(event) {
     event.preventDefault();
     const goal = goals.find((g) => g.id === loggingId);
     if (!goal) return;
     const metric = METRICS[goal.metric];
     const value = parse(metric.kind, $('goal-log-value').value, goal.unit);
-    if (Number.isNaN(value)) {
-      $('goal-log-error').textContent = 'Enter a valid result.';
+    const showLogError = (message) => {
+      $('goal-log-error').textContent = message;
       $('goal-log-error').hidden = false;
-      return;
+    };
+    if (Number.isNaN(value)) return showLogError('Enter a valid result.');
+    try {
+      const result = await api('POST', `${GOALS_API}/${goal.id}/results`, { value });
+      goals = goals.map((g) => (g.id === goal.id ? result.goal : g));
+      $('goal-log-dialog').close();
+      renderGoals();
+      const best = fmt(metric.kind, result.goal.current, goal.unit);
+      if (result.goal.completedAt) $('goals-page-status').textContent = `🎉 Goal complete: ${goalTexts(result.goal).title}!`;
+      else $('goals-page-status').textContent = result.improved ? `New best logged: ${best}.` : `Logged. Your best is still ${best}.`;
+    } catch (error) {
+      showLogError(error.message);
     }
-    goal.log = [...(goal.log || []), { t: Date.now(), v: value }];
-    const before = currentFor(goal);
-    if (goal.manual == null || better(goal.metric, value, goal.manual)) goal.manual = value;
-    if (!saveGoals()) return;
-    $('goal-log-dialog').close();
-    renderGoals();
-    const improved = before === null || better(goal.metric, value, before);
-    $('goals-page-status').textContent = improved
-      ? `New best logged: ${fmt(metric.kind, value, goal.unit)}.`
-      : `Logged. Your best is still ${fmt(metric.kind, before, goal.unit)}.`;
   }
 
   for (const id of ['goal-kind', 'goal-metric', 'goal-unit']) $(id).addEventListener('change', syncGoalForm);
-  $('goal-exercise').addEventListener('input', syncGoalForm);
+  $('goal-exercise').addEventListener('input', () => {
+    syncGoalForm();
+    searchExercises();
+  });
   $('goal-target').addEventListener('input', syncPreview);
   $('goal-form').addEventListener('submit', submitGoal);
   $('goal-cancel').addEventListener('click', () => $('goal-dialog').close());
   $('goal-log-form').addEventListener('submit', submitLog);
   $('goal-log-cancel').addEventListener('click', () => $('goal-log-dialog').close());
-  $('goal-add').addEventListener('click', openGoalDialog);
+  $('goal-add').addEventListener('click', () => openGoalDialog());
   $('records-search').addEventListener('input', renderRecords);
   $('achievements-retry').addEventListener('click', load);
 

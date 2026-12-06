@@ -1,4 +1,6 @@
 const { Pool, types } = require('pg');
+const goals = require('./lib/goals');
+const records = require('./lib/records');
 
 // pg returns NUMERIC (OID 1700) as strings to avoid precision loss; our weights are 3-decimal kg, safe as JS numbers
 types.setTypeParser(1700, parseFloat);
@@ -188,6 +190,31 @@ async function init() {
     ALTER TABLE personal_records ALTER COLUMN value TYPE NUMERIC(8,3);
 
     CREATE UNIQUE INDEX IF NOT EXISTS ux_exercises_name ON exercises (lower(name));
+
+    -- Goals. Exercise goals (metric/target/qualifier) are checked against logged sets; 'workouts' and 'sets'
+    -- goals count from baseline (the count when the goal was set) up to target. Values are in base units:
+    -- kg, metres, seconds, seconds per metre (pace) or metres per second (speed). unit is only for display.
+    CREATE TABLE IF NOT EXISTS goals (
+      id SERIAL PRIMARY KEY,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      type TEXT NOT NULL CHECK (type IN ('exercise', 'workouts', 'sets')),
+      exercise_id INTEGER REFERENCES exercises(id) ON DELETE CASCADE,
+      metric TEXT CHECK (metric IN ('weight', 'reps', 'volume', 'distance', 'duration', 'time', 'pace', 'speed')),
+      target DOUBLE PRECISION NOT NULL CHECK (target > 0),
+      qualifier JSONB,
+      unit TEXT NOT NULL DEFAULT 'km' CHECK (unit IN ('m', 'km', 'mi')),
+      start_value DOUBLE PRECISION,   -- best result when the goal was set (exercise goals)
+      manual_best DOUBLE PRECISION,   -- best result logged by hand on the goal page
+      baseline INTEGER,               -- count when the goal was set (workouts/sets goals)
+      deadline DATE,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      completed_at TIMESTAMPTZ,
+      completed_workout_id INTEGER REFERENCES workouts(id) ON DELETE SET NULL,
+      CHECK ((type = 'exercise') = (exercise_id IS NOT NULL AND metric IS NOT NULL)),
+      CHECK ((type = 'exercise') = (baseline IS NULL))
+    );
+    CREATE INDEX IF NOT EXISTS idx_goals_user ON goals(user_id);
+    CREATE INDEX IF NOT EXISTS idx_goals_completed_workout ON goals(completed_workout_id);
 
     CREATE TABLE IF NOT EXISTS friendships (
       user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -449,6 +476,183 @@ async function getOnboarding(userId) {
 }
 
 
+// ---------- goals ----------
+const GOAL_SELECT = `
+  SELECT g.id, g.type, g.exercise_id, e.name AS exercise_name, e.tracking_type, g.metric, g.target,
+         g.qualifier, g.unit, g.start_value, g.manual_best, g.baseline, to_char(g.deadline, 'YYYY-MM-DD') AS deadline,
+         g.created_at, g.completed_at, g.completed_workout_id
+    FROM goals g LEFT JOIN exercises e ON e.id = g.exercise_id`;
+
+function goalFromRow(r) {
+  return {
+    id: r.id,
+    type: r.type,
+    exerciseId: r.exercise_id,
+    exercise: r.exercise_name,
+    trackingType: r.tracking_type,
+    metric: r.metric,
+    target: r.target,
+    qualifier: r.qualifier,
+    unit: r.unit,
+    start: r.start_value,
+    manual: r.manual_best,
+    baseline: r.baseline,
+    deadline: r.deadline,
+    createdAt: r.created_at,
+    completedAt: r.completed_at,
+    completedWorkoutId: r.completed_workout_id,
+  };
+}
+
+// What goal progress is measured against: the user's sets for the given exercises and their totals.
+// db is the pool or a client inside a transaction.
+async function goalInputs(db, userId, exerciseIds) {
+  const [{ rows: sets }, { rows: [counts] }] = await Promise.all([
+    exerciseIds.length
+      ? db.query(
+        `SELECT we.exercise_id, ws.weight_kgs, ws.reps, ws.duration_secs, ws.distance_meters
+           FROM workout_sets ws
+           JOIN workout_exercises we ON we.id = ws.workout_exercise_id
+           JOIN workouts w ON w.id = we.workout_id
+          WHERE w.user_id = $1 AND we.exercise_id = ANY($2::int[])`,
+        [userId, exerciseIds])
+      : { rows: [] },
+    db.query(
+      `SELECT (SELECT count(*)::int FROM workouts WHERE user_id = $1) AS workouts,
+              (SELECT count(*)::int FROM workout_sets s
+                 JOIN workout_exercises we ON we.id = s.workout_exercise_id
+                 JOIN workouts w ON w.id = we.workout_id WHERE w.user_id = $1) AS sets`,
+      [userId]),
+  ]);
+  return { sets: sets.map(goals.normalizeSet), counts };
+}
+
+const exerciseIdsOf = (list) => [...new Set(list.filter((g) => g.type === 'exercise').map((g) => g.exerciseId))];
+
+// Adds current, progress (0..1) and a short description to each goal.
+async function withProgress(userId, list, weightUnit) {
+  const { sets, counts } = await goalInputs(pool, userId, exerciseIdsOf(list));
+  return list.map((g) => {
+    const current = goals.currentFor(g, sets, counts);
+    return { ...g, current, progress: g.completedAt ? 1 : goals.progress(g, current), ...goals.describeGoal(g, weightUnit) };
+  });
+}
+
+// Every goal for a user, or only those a given workout completed. Active goals first, newest first.
+async function getGoals(userId, { completedBy = null, weightUnit = 'kg' } = {}) {
+  const { rows } = await pool.query(
+    `${GOAL_SELECT}
+      WHERE g.user_id = $1 AND ($2::int IS NULL OR g.completed_workout_id = $2)
+      ORDER BY g.completed_at IS NOT NULL, g.completed_at DESC, g.id DESC`,
+    [userId, completedBy]);
+  return withProgress(userId, rows.map(goalFromRow), weightUnit);
+}
+
+async function getGoal(userId, id, weightUnit = 'kg') {
+  const { rows } = await pool.query(`${GOAL_SELECT} WHERE g.user_id = $1 AND g.id = $2`, [userId, id]);
+  if (!rows.length) return null;
+  return (await withProgress(userId, [goalFromRow(rows[0])], weightUnit))[0];
+}
+
+// input comes from lib/goals parseGoalInput. Returns { goal } or { error, current } when the target is
+// already reached, since a goal that completes the moment it is made isn't a goal.
+async function createGoal(userId, input, exerciseId = null, weightUnit = 'kg') {
+  const draft = { ...input, exerciseId, manual: null };
+  const { sets, counts } = await goalInputs(pool, userId, exerciseId ? [exerciseId] : []);
+  let start = null;
+  let baseline = null;
+  if (input.type === 'exercise') {
+    start = goals.currentFor(draft, sets, counts);
+    if (goals.isComplete(draft, start)) {
+      const m = goals.METRICS[input.metric];
+      return { error: `You've already reached that. Your best is ${goals.formatKind(m.kind, start, { distUnit: input.unit, weightUnit })}.` };
+    }
+  } else {
+    baseline = counts[input.type];
+    draft.target = baseline + input.more;
+  }
+  const { rows: [{ id }] } = await pool.query(
+    `INSERT INTO goals (user_id, type, exercise_id, metric, target, qualifier, unit, start_value, baseline, deadline)
+     VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8, $9, $10) RETURNING id`,
+    [userId, input.type, exerciseId, input.metric ?? null, draft.target,
+      input.qualifier ? JSON.stringify(input.qualifier) : null, input.unit ?? 'km', start, baseline, input.deadline]);
+  return { goal: await getGoal(userId, id, weightUnit) };
+}
+
+async function deleteGoal(userId, id) {
+  const { rowCount } = await pool.query('DELETE FROM goals WHERE id = $1 AND user_id = $2', [id, userId]);
+  return rowCount > 0;
+}
+
+// Marks every active goal the user has now reached as complete and returns those goals.
+// workoutId is the workout that did it (null for a result logged by hand). db can be a transaction client.
+async function completeReachedGoals(db, userId, workoutId = null, weightUnit = 'kg') {
+  const { rows } = await db.query(`${GOAL_SELECT} WHERE g.user_id = $1 AND g.completed_at IS NULL`, [userId]);
+  if (!rows.length) return [];
+  const active = rows.map(goalFromRow);
+  const { sets, counts } = await goalInputs(db, userId, exerciseIdsOf(active));
+  const reached = active.filter((g) => goals.isComplete(g, goals.currentFor(g, sets, counts)));
+  if (!reached.length) return [];
+  const { rows: done } = await db.query(
+    `UPDATE goals SET completed_at = now(), completed_workout_id = $3
+      WHERE user_id = $1 AND id = ANY($2::int[]) AND completed_at IS NULL
+      RETURNING id, completed_at`,
+    [userId, reached.map((g) => g.id), workoutId]);
+  const doneAt = new Map(done.map((r) => [r.id, r.completed_at]));
+  return reached
+    .filter((g) => doneAt.has(g.id))
+    .map((g) => ({ ...g, completedAt: doneAt.get(g.id), completedWorkoutId: workoutId, progress: 1, ...goals.describeGoal(g, weightUnit) }));
+}
+
+// Records a result logged by hand. Returns the updated goal (null if not found) and whether it improved.
+async function logGoalResult(userId, id, value, weightUnit = 'kg') {
+  const before = await getGoal(userId, id, weightUnit);
+  if (!before) return null;
+  if (before.type !== 'exercise') return { error: 'Only exercise goals take logged results' };
+  if (before.completedAt) return { error: 'This goal is already complete' };
+  if (goals.METRICS[before.metric].kind === 'count' && !Number.isInteger(value)) return { error: 'Reps must be a whole number' };
+  const higher = goals.METRICS[before.metric].better === 'higher';
+  await pool.query(
+    `UPDATE goals SET manual_best = CASE WHEN manual_best IS NULL THEN $3
+                                         ELSE ${higher ? 'GREATEST' : 'LEAST'}(manual_best, $3) END
+      WHERE id = $1 AND user_id = $2`,
+    [id, userId, value]);
+  await completeReachedGoals(pool, userId, null, weightUnit);
+  const goal = await getGoal(userId, id, weightUnit);
+  return { goal, improved: before.current == null || goals.better(before.metric, value, before.current) };
+}
+
+// ---------- achievements ----------
+// Personal records from every logged set, plus totals for the achievements page and dashboard.
+// workoutId limits records to ones that workout beat (for the end-of-workout summary).
+async function getAchievements(userId, { workoutId = null } = {}) {
+  const { rows } = await pool.query(
+    `SELECT w.id AS workout_id, w.name AS workout_name, w.completed_at, e.id AS exercise_id, e.name AS exercise_name,
+            e.tracking_type, ws.weight_kgs, ws.reps, ws.duration_secs, ws.distance_meters
+       FROM workouts w
+       JOIN workout_exercises we ON we.workout_id = w.id
+       JOIN exercises e ON e.id = we.exercise_id
+       JOIN workout_sets ws ON ws.workout_exercise_id = we.id
+      WHERE w.user_id = $1
+      ORDER BY w.id, we.position_in_workout, ws.set_number`,
+    [userId]);
+  const all = records.newestFirst(records.computeRecords(rows));
+  if (workoutId != null) {
+    return { records: all.filter((r) => r.workoutId === workoutId && r.previous != null) };
+  }
+  const { rows: [totals] } = await pool.query(
+    `SELECT (SELECT count(*)::int FROM workouts WHERE user_id = $1) AS workouts,
+            (SELECT count(*)::int FROM workout_sets s
+               JOIN workout_exercises we ON we.id = s.workout_exercise_id
+               JOIN workouts w ON w.id = we.workout_id WHERE w.user_id = $1) AS sets,
+            (SELECT count(*)::int FROM workouts
+              WHERE user_id = $1 AND completed_at >= date_trunc('week', now())) AS workouts_this_week,
+            (SELECT count(*)::int FROM goals WHERE user_id = $1 AND completed_at IS NOT NULL) AS goals_completed,
+            (SELECT count(*)::int FROM goals WHERE user_id = $1 AND completed_at IS NULL) AS goals_active`,
+    [userId]);
+  return { totals: { ...totals, records: all.length }, records: all };
+}
+
 module.exports = {
   pool,
   init,
@@ -460,5 +664,12 @@ module.exports = {
   getDashboard,
   getWorkoutHistory,
   saveOnboarding,
-  getOnboarding
+  getOnboarding,
+  getGoals,
+  getGoal,
+  createGoal,
+  deleteGoal,
+  completeReachedGoals,
+  logGoalResult,
+  getAchievements
 };

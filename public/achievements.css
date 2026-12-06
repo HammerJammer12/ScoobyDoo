@@ -35,3 +35,17 @@
 .goal-actions { display: flex; gap: .75rem; align-items: center; flex-wrap: wrap; }
 #goal-form select, #goal-log-form input { display: block; width: 100%; }
 #goal-log-form label { display: block; margin-bottom: .75rem; }
+#achievements-view .progress-summary { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 40rem) { #achievements-view .progress-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.pr-new { border-color: #1a7f37; color: #1a7f37; }
+.record-rows li { padding-bottom: .35rem; border-bottom: 1px solid rgba(127, 127, 127, .2); }
+.record-rows li:last-child { border-bottom: 0; padding-bottom: 0; }
+.record-meta { flex-basis: 100%; }
+.record-goal { font-size: .8rem; padding: 0; }
+
+/* Dashboard goal rings: the border fills clockwise with progress (set as --pct by dashboard.js) */
+.goal-ring.has-goal { border: 0; padding: 5px; background: conic-gradient(#1a7f37 calc(var(--pct, 0) * 1%), #d9d9d9 0); cursor: pointer; font: inherit; color: inherit; }
+.goal-ring.has-goal .goal-ring-inner { width: 100%; height: 100%; border-radius: 50%; background: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; overflow: hidden; }
+.goal-ring.add-goal { cursor: pointer; background: none; font: inherit; color: inherit; border-style: dashed; }
+.goal-ring small { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.achievement-list .goal-badge { border-color: #1a7f37; color: #1a7f37; }

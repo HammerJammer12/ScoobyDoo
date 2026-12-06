@@ -278,9 +278,10 @@
       <button id="achievements-retry" type="button" hidden>Retry</button>
 
       <dl class="progress-summary" aria-label="Your totals">
+        <div><dt>Workouts this week</dt><dd id="achievements-week">—</dd></div>
         <div><dt>Saved workouts</dt><dd id="achievements-workouts">—</dd></div>
-        <div><dt>Sets logged</dt><dd id="achievements-sets">—</dd></div>
         <div><dt>Personal records</dt><dd id="achievements-prs">—</dd></div>
+        <div><dt>Goals completed</dt><dd id="achievements-goals-done">—</dd></div>
       </dl>
 
       <section class="feed-column" aria-labelledby="goals-page-title">
@@ -289,7 +290,7 @@
           <button id="goal-add" class="primary" type="button">New goal</button>
         </div>
         <p id="goals-page-status" class="muted" role="status"></p>
-        <p id="goals-empty" class="muted" hidden>No goals yet. Set a PR target, a time or distance, or a workout count to start tracking.</p>
+        <p id="goals-empty" class="muted" hidden>No goals yet. Tap New goal, or use “Set a goal” on any personal record below to aim just past it.</p>
         <ul id="goals-list" class="goal-list"></ul>
       </section>
 
@@ -300,7 +301,7 @@
         <div class="records-controls">
           <label>Search exercises <input id="records-search" type="search" placeholder="e.g. bench"></label>
         </div>
-        <p id="records-empty" class="muted" hidden>No personal records yet.</p>
+        <p id="records-empty" class="muted" hidden>No personal records yet. Log a workout and your best lifts, reps, times and distances show up here.</p>
         <p id="records-none" class="muted" hidden>No exercises match that search.</p>
         <ul id="records-board" class="record-board"></ul>
       </section>
@@ -314,12 +315,11 @@
             <option value="exercise">Exercise goal (PR, time, distance…)</option>
             <option value="workouts">Save more workouts</option>
             <option value="sets">Log more sets</option>
-            <option value="prs">Set more personal records</option>
           </select>
         </label>
 
         <div id="goal-exercise-fields">
-          <label>Exercise <input id="goal-exercise" list="goal-exercise-list" autocomplete="off" placeholder="e.g. Bench Press or 5K Run"></label>
+          <label>Exercise <input id="goal-exercise" list="goal-exercise-list" autocomplete="off" placeholder="Start typing, e.g. Bench Press"></label>
           <datalist id="goal-exercise-list"></datalist>
           <p id="goal-exercise-hint" class="muted" role="status"></p>
           <label>What are you improving? <select id="goal-metric"></select></label>

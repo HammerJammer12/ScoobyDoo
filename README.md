@@ -74,6 +74,11 @@ docs/         Project plan (PLAN.md) and Excalidraw diagram
 | PATCH | `/api/settings/weight-unit` | Set display unit for weights (`{ weightUnit: 'lb' \| 'kg' }`, lb by default). Weights in the API are always kg |
 | POST | `/api/settings/logout-others` | End every session except the current one |
 | DELETE | `/api/settings/account` | Delete the account (`{ password }`) and everything that belongs to it |
+| GET | `/api/achievements` | Totals and personal records worked out from logged sets (heaviest, estimated 1RM, best set volume, most reps, longest, longest distance, best pace), newest first; `?workout=ID` returns only the records that workout beat |
+| GET | `/api/goals` | Own goals with `current` result, `progress` (0 to 1), `title` and `detail`; `?workout=ID` returns only the goals that workout completed |
+| POST | `/api/goals` | Exercise goal `{ type: 'exercise', exerciseId or exercise (name), metric, target, qualifier?, unit?, deadline? }` or count goal `{ type: 'workouts' \| 'sets', more, deadline? }`. Values in kg, metres, seconds. 409 if already reached |
+| POST | `/api/goals/:id/results` | Log a result done outside the app (`{ value }`, same units as the goal); completes the goal if it reaches the target |
+| DELETE | `/api/goals/:id` | Delete own goal |
 | GET | `/api/exercises?q=&muscle=&equipment=&limit=&offset=` | Search the exercise library (limit default 25, max 100) |
 | GET | `/api/exercises/:id/alternatives?level=&equipment=&exclude=&limit=` | Exercises to swap in for this one (same muscle) |
 | POST | `/api/recommendations/plan` | Preview a weekly plan (login required, nothing saved) |

@@ -289,6 +289,16 @@ input { width: 100%; min-width: 0; padding: .5rem; border: 1px solid #aaa; borde
 .effort-msg { margin: 0; }
 .effort-msg:empty { display: none; }
 .effort-card { margin-bottom: 1.5rem; }
+
+/* End-of-workout summary: goals the workout just completed */
+.goals-complete { position: relative; margin-bottom: 1.5rem; padding: 14px 40px 14px 16px; border: 2px solid #1a7f37; background: #f0faf2; animation: goal-pop .45s ease-out; }
+.goals-complete h2, .goals-complete h3 { margin: 0 0 .5rem; color: #1a7f37; }
+.goals-complete h3 { font-size: 1.05rem; }
+.goals-complete ul { margin: 0 0 .75rem; padding-left: 1.2rem; }
+.goals-complete li { margin-bottom: .25rem; }
+.goals-complete-close { position: absolute; top: .4rem; right: .5rem; border: 0; background: none; font-size: 1.4rem; line-height: 1; cursor: pointer; }
+@keyframes goal-pop { from { transform: scale(.94); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .goals-complete { animation: none; } }
 .dashboard-effort { padding: 14px 16px; border: 1.5px solid #242424; margin: -10px 0 22px; }
 @media (max-width: 40rem) { .dashboard-effort { margin: -4px 0 14px; padding: 10px; } }
 

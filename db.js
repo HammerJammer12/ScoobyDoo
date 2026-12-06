@@ -41,24 +41,8 @@ const RENAME_LEGACY = `
 `;
 
 async function init() {
-  // Match the exercise naming used by the team's newer feature branches.
-  await pool.query(`
-    DO $$ DECLARE r RECORD; BEGIN
-      FOR r IN SELECT * FROM (VALUES
-        ('excercises', 'exercises'), ('template_excercises', 'template_exercises'),
-        ('workout_excercises', 'workout_exercises')
-      ) AS t(old_name, new_name) LOOP
-        IF to_regclass(r.old_name) IS NOT NULL AND to_regclass(r.new_name) IS NULL THEN
-          EXECUTE format('ALTER TABLE %I RENAME TO %I', r.old_name, r.new_name);
-        END IF;
-      END LOOP;
-      FOR r IN SELECT table_name, column_name FROM information_schema.columns
-        WHERE table_schema = current_schema() AND column_name LIKE '%excercise%' LOOP
-        EXECUTE format('ALTER TABLE %I RENAME COLUMN %I TO %I', r.table_name,
-          r.column_name, replace(r.column_name, 'excercise', 'exercise'));
-      END LOOP;
-    END $$;
-  `);
+  // Upgrade legacy names before any schema changes reference the new columns.
+  await pool.query(RENAME_LEGACY);
   await pool.query(`
     CREATE TABLE IF NOT EXISTS users (
       id SERIAL PRIMARY KEY,

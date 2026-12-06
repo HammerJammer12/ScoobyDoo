@@ -279,3 +279,19 @@ input { width: 100%; min-width: 0; padding: .5rem; border: 1px solid var(--edge)
   .planner-calendar.monthly { grid-template-columns: repeat(7, 100px); overflow-x: auto; }
   .planner-fields { gap: 10px; }.planner-fields label { flex-basis: 100%; }
 }
+
+/* Effort rating after a workout (public/effort.js) */
+.effort-prompt { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; }
+.effort-question { flex-basis: 100%; margin: 0; font-weight: 600; }
+.effort-scale { display: flex; flex-wrap: wrap; gap: .3rem; }
+.effort-scale button { min-width: 2.4rem; padding: .45rem .5rem; font-variant-numeric: tabular-nums; }
+.effort-hint { margin: 0; font-size: .85rem; }
+.effort-msg { margin: 0; }
+.effort-msg:empty { display: none; }
+.effort-card { margin-bottom: 1.5rem; }
+.dashboard-effort { padding: 14px 16px; border: 1.5px solid #242424; margin: -10px 0 22px; }
+@media (max-width: 40rem) { .dashboard-effort { margin: -4px 0 14px; padding: 10px; } }
+
+/* Plan days on the planner calendar: Start until a workout is saved from them, then Done */
+.planner-entry-link { font-size: .75rem; font-weight: 600; white-space: nowrap; }
+.planner-day li.is-done > span:nth-child(2) { color: #595959; }

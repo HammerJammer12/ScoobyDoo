@@ -3,6 +3,35 @@ window.createPlannerView = (api) => {
   const dateString = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
   const parseDate = text => new Date(`${text}T12:00:00`);
   let plan, workouts = [], dirty = false, version = 0, loaded = false, saving = false;
+  // Plan days saved from /plan/ (workout templates), stored on the calendar as "t<id>",
+  // and the workouts saved from them in the visible range, which mark those days done.
+  let templates = [], completions = [], completionsKey = '';
+  function entryInfo(id) {
+    if (String(id).startsWith('t')) {
+      const t = templates.find(x => `t${x.id}` === String(id));
+      return t && { kind: 'template', id: t.id, name: t.name, primary_muscle: t.exercises[0]?.primary_muscle };
+    }
+    return workouts.find(w => String(w.id) === String(id));
+  }
+  // A plan day is done on a date when a workout was saved from it for that date (or, if it was
+  // started from My plans rather than the calendar, completed that local day).
+  function completionFor(templateId, day) {
+    return completions.find(c => c.template_id === templateId &&
+      (c.planned_for ? c.planned_for === day : dateString(new Date(c.completed_at)) === day));
+  }
+  async function refreshCompletions() {
+    const key = `${plan.startDate}:${plan.days.length}`;
+    if (key === completionsKey) return;
+    completionsKey = key;
+    const active = version;
+    try {
+      const to = dateString(dayDate(plan.days.length - 1));
+      const result = await api('GET', `/api/templates/completions?from=${plan.startDate}&to=${to}`);
+      if (active !== version || completionsKey !== key) return;
+      completions = result.completions;
+      render();
+    } catch { if (completionsKey === key) completionsKey = ''; } // done marks are optional; retry on next render
+  }
   const colors = workout => {
     const muscle = `${workout?.primary_muscle || ''} ${workout?.name || ''}`.toLowerCase();
     if (/bicep|tricep|curl|arm/.test(muscle)) return 'arms';
@@ -49,13 +78,28 @@ window.createPlannerView = (api) => {
       const heading = document.createElement('h3'); heading.textContent = monthly ? date.getDate() : date.toLocaleDateString(undefined, {weekday:'short', day:'numeric'});
       const list = document.createElement('ul');
       ids.forEach((id, position) => {
-        const workout = workouts.find(w => String(w.id) === String(id));
+        const workout = entryInfo(id);
         const item = document.createElement('li'); item.className = `plan-${colors(workout)}`;
         const dot = document.createElement('span'); dot.textContent = '●'; dot.setAttribute('aria-hidden','true');
-        const name = document.createElement('span'); name.textContent = workout?.name || 'Workout unavailable';
+        const name = document.createElement('span'); name.textContent = workout?.name || (String(id).startsWith('t') ? 'Deleted plan day' : 'Workout unavailable');
         const remove = document.createElement('button'); remove.type = 'button'; remove.textContent = '×'; remove.setAttribute('aria-label', `Remove ${name.textContent} from ${label}`);
         remove.addEventListener('click', () => { if (saving) return; plan.days[index].splice(position,1); changed(); render(); });
-        item.append(dot, name, remove); list.append(item);
+        item.append(dot, name);
+        if (workout?.kind === 'template') {
+          // Plan days start a workout pre-filled for this date; once saved, the day shows as done
+          const done = completionFor(workout.id, dateString(date));
+          const link = document.createElement('a'); link.className = 'planner-entry-link';
+          if (done) {
+            item.classList.add('is-done'); dot.textContent = '✓';
+            link.href = `/workouts/${done.workout_id}`; link.textContent = 'Done';
+            link.setAttribute('aria-label', `${name.textContent} on ${label}: done, view workout`);
+          } else {
+            link.href = `/workouts/create/?template=${workout.id}&date=${dateString(date)}`; link.textContent = 'Start';
+            link.setAttribute('aria-label', `Start ${name.textContent} for ${label}`);
+          }
+          item.append(link);
+        }
+        item.append(remove); list.append(item);
       });
       const add = document.createElement('button'); add.type = 'button'; add.className = 'planner-day-add'; add.textContent = '+'; add.setAttribute('aria-label', `Add workout to ${label}`); add.addEventListener('click', () => openAdd(index));
       cell.append(heading, list, add); calendar.append(cell);
@@ -66,15 +110,35 @@ window.createPlannerView = (api) => {
         const blank = document.createElement('div'); blank.className = 'calendar-blank'; blank.setAttribute('aria-hidden', 'true'); calendar.append(blank);
       }
     }
+    if (loaded) refreshCompletions();
   }
   function openAdd(index = 0) {
     $('planner-day').value = index;
-    $('planner-add-error').textContent = workouts.length ? '' : 'No saved workouts yet. Save a workout before adding it to a plan.';
-    $('planner-add-submit').disabled = !workouts.length || saving;
+    const any = workouts.length || templates.length;
+    $('planner-add-error').textContent = any ? '' : 'Nothing to add yet. Build a plan or save a workout first.';
+    $('planner-add-submit').disabled = !any || saving;
     $('planner-add-dialog').showModal();
   }
+  // Open the most recently saved plan that includes today, so Start and Done are one click away
+  async function openCurrentPlan(active) {
+    try {
+      const today = dateString(new Date());
+      const { plans } = await api('GET', '/api/plans');
+      const current = plans.find(p => {
+        const start = parseDate(p.startDate);
+        const length = p.type === 'weekly' ? 7 : new Date(start.getFullYear(), start.getMonth() + 1, 0).getDate();
+        const end = new Date(start); end.setDate(end.getDate() + length - 1);
+        return p.startDate <= today && today <= dateString(end);
+      });
+      if (!current || active !== version || dirty) return;
+      const result = await api('GET', `/api/plans/${current.id}`);
+      if (active !== version || dirty) return;
+      plan = result.plan; render();
+      $('planner-status').textContent = `Showing your current plan, ${plan.name}.`;
+    } catch { /* stay on the new empty plan */ }
+  }
   function clear() {
-    version++; loaded = false; workouts = []; plan = null; dirty = false;
+    version++; loaded = false; workouts = []; templates = []; completions = []; completionsKey = ''; plan = null; dirty = false;
     $('planner-calendar').replaceChildren(); $('planner-saved-list').replaceChildren();
     $('planner-add-dialog').close(); $('planner-load-dialog').close(); $('planner-discard-dialog').close();
   }
@@ -84,12 +148,22 @@ window.createPlannerView = (api) => {
     const active = ++version;
     $('planner-status').textContent = 'Loading your saved workouts…';
     try {
-      const result = await api('GET','/api/workouts');
+      const [result, saved] = await Promise.all([api('GET','/api/workouts'), api('GET','/api/templates')]);
       if (active !== version) return;
-      workouts = result.workouts; loaded = true;
-      $('planner-workout').replaceChildren(...workouts.map(w => { const option = document.createElement('option'); option.value = w.id; option.textContent = w.name; return option; }));
-      $('planner-status').textContent = workouts.length ? 'Add saved workouts to any day. Empty days are rest days.' : 'No saved workouts yet. You can still save an empty plan.';
+      workouts = result.workouts; templates = saved.templates; loaded = true;
+      const group = (label, items) => {
+        const optgroup = document.createElement('optgroup'); optgroup.label = label;
+        optgroup.append(...items.map(([value, text]) => { const option = document.createElement('option'); option.value = value; option.textContent = text; return option; }));
+        return optgroup;
+      };
+      $('planner-workout').replaceChildren(
+        ...(templates.length ? [group('Plan days', templates.map(t => [`t${t.id}`, t.name]))] : []),
+        ...(workouts.length ? [group('Saved workouts', workouts.map(w => [w.id, w.name]))] : []));
+      $('planner-status').textContent = workouts.length || templates.length
+        ? 'Add plan days or saved workouts to any day. Empty days are rest days.'
+        : 'Nothing to add yet. Build a plan or save a workout first. You can still save an empty plan.';
       render();
+      await openCurrentPlan(active);
     } catch (error) { if (active === version) $('planner-status').textContent = `Could not load workouts: ${error.message}. Reopen Planner to retry.`; }
   }
   async function canReplace() {
@@ -111,7 +185,7 @@ window.createPlannerView = (api) => {
     event.preventDefault(); if (saving) return;
     const day = plan.days[Number($('planner-day').value)];
     if (day.length >= 10) { $('planner-add-error').textContent = 'You can add up to 10 workouts per day.'; return; }
-    if (!workouts.some(w => String(w.id) === $('planner-workout').value)) return;
+    if (!entryInfo($('planner-workout').value)) return;
     day.push($('planner-workout').value); changed(); render(); $('planner-add-dialog').close();
   });
   $('planner-name').addEventListener('input', () => { plan.name = $('planner-name').value; changed(); });
@@ -124,6 +198,16 @@ window.createPlannerView = (api) => {
   $('planner-save').addEventListener('click', async () => {
     if (saving) return;
     if (!plan.name.trim()) { $('planner-status').textContent = 'Enter a plan name before saving.'; $('planner-name').focus(); return; }
+    // Plan days can be deleted from My plans; drop those entries so the save isn't rejected
+    let dropped = 0;
+    if (loaded) {
+      plan.days = plan.days.map(day => day.filter(id => {
+        const deleted = String(id).startsWith('t') && !entryInfo(id);
+        if (deleted) dropped++;
+        return !deleted;
+      }));
+    }
+    if (dropped) render();
     const active = version, payload = JSON.parse(JSON.stringify(plan)); saving = true;
     $('planner-save').disabled = true;
     try {
@@ -132,7 +216,8 @@ window.createPlannerView = (api) => {
       plan.id = id;
       // An edit made while the request was in flight still needs saving.
       dirty = JSON.stringify({...plan, id: undefined}) !== JSON.stringify({...payload, id: undefined});
-      render(); $('planner-status').textContent = dirty ? 'Previous version saved. Save again to keep your latest edits.' : 'Plan saved.';
+      render(); $('planner-status').textContent = (dirty ? 'Previous version saved. Save again to keep your latest edits.' : 'Plan saved.') +
+        (dropped ? ` Removed ${dropped} deleted plan day${dropped === 1 ? '' : 's'}.` : '');
     } catch (error) { if (active === version) $('planner-status').textContent = `Could not save plan: ${error.message}`; }
     finally { saving = false; $('planner-save').disabled = false; }
   });

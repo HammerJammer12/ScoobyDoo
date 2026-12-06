@@ -25,6 +25,9 @@
         <button id="view-settings" type="button">Settings</button>
       </div>
       <span id="nav-user"></span>
+      <a href="/plan/">Build a plan</a>
+      <a href="/my-plans/">My plans</a>
+      <a href="/insights/">Insights</a>
       <button id="logout-btn" class="link-btn" type="button">Log out</button>
     </nav>
   </header>
@@ -81,6 +84,7 @@
         </div>
       </div>
       <div class="notification-strip" role="status"><strong>Notifications:</strong><span id="dashboard-notifications">No notifications to show.</span></div>
+      <section id="dashboard-effort" class="dashboard-effort" aria-label="Rate your last workout" hidden></section>
       <p id="dashboard-status" class="muted" role="status"></p>
       <button id="dashboard-retry" type="button" hidden>Retry dashboard</button>
       <div class="dashboard-grid">
@@ -88,7 +92,7 @@
           <h2 id="today-title">Today’s workout</h2>
           <p class="today-note">A suggestion from your saved workouts. No scheduled plan connected.</p>
           <div id="dashboard-suggestion"></div>
-          <button class="start-workout" type="button" disabled title="Workout tracking is coming soon">Start workout <span aria-hidden="true">⟶</span></button>
+          <a class="start-workout" href="/workouts/create">Start workout <span aria-hidden="true">⟶</span></a>
         </section>
         <section class="dashboard-card goals-card" aria-labelledby="goals-title">
           <h2 id="goals-title">Goals</h2>
@@ -143,9 +147,9 @@
       <form id="planner-add-form">
         <div class="section-heading"><h2 id="planner-add-title">Add to plan</h2><button id="planner-add-close" type="button">Cancel</button></div>
         <label>Day<select id="planner-day" required></select></label>
-        <label>Workout<select id="planner-workout" required></select></label>
+        <label>Plan day or workout<select id="planner-workout" required></select></label>
         <p id="planner-add-error" class="error" role="alert"></p>
-        <button id="planner-add-submit" type="submit">Add workout</button>
+        <button id="planner-add-submit" type="submit">Add to day</button>
       </form>
     </dialog>
     <dialog id="planner-load-dialog" aria-labelledby="planner-load-title">
@@ -251,6 +255,8 @@
   <script src="/lift-tags.js"></script>
   <script src="/workouts.js"></script>
   <script src="/feed.js"></script>
+  <script src="/units.js"></script>
+  <script src="/effort.js"></script>
   <script src="/dashboard.js"></script>
   <script src="/planner.js"></script>
   <script src="/app.js"></script>

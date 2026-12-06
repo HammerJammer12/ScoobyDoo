@@ -42,15 +42,12 @@
 ```
 server.js     Express authentication, sessions, and file serving
 db.js         Everything sql and database
-routes/       Express routers mounted from server.js 
-scripts/      One-off scripts (exercise seeding)
+routes/       Express routers mounted from server.js
 lib/          Logic with no database access (plan recommendations)
-test/         Tests, run with npm test
-public/       Front end display logic
-routes/       API route modules
+scripts/      Exercise library seeding and development demo seeding
 data/         Example lifts for the opt-in demo seed
-scripts/      Development demo seeding
-test/         PostgreSQL integration tests
+test/         Unit and PostgreSQL integration tests, run with npm test
+public/       Front end display logic
 docs/         Project plan (PLAN.md) and Excalidraw diagram
 ```
 
@@ -62,7 +59,7 @@ docs/         Project plan (PLAN.md) and Excalidraw diagram
 | POST | `/api/login` | Log in |
 | POST | `/api/logout` | Log out |
 | GET | `/api/me` | Current user (401 if logged out) |
-| GET | `/api/dashboard` | Own saved-workout, logged-set, and PR counts, plus latest 3 saved workouts |
+| GET | `/api/dashboard` | Own saved-workout, logged-set, and PR counts, latest 3 saved workouts, recent PRs (kg) and the user's `weightUnit` |
 | GET | `/api/workouts` | Signed-in user's saved workouts |
 | GET | `/api/workouts/:id` | Own workout with muscle metadata and recorded sets |
 | GET | `/api/feed` | Latest 50 posts from self and accepted friends |
@@ -70,15 +67,80 @@ docs/         Project plan (PLAN.md) and Excalidraw diagram
 | POST | `/api/posts` | Save `{ content, bodyPart }`; optional `workoutId` also supported |
 | PUT | `/api/posts/:id/like` | Like a visible post (idempotent) |
 | DELETE | `/api/posts/:id/like` | Remove own like |
-| GET | `/api/settings` | Username, privacy setting and join date for the settings page |
+| GET | `/api/settings` | Username, privacy setting, weight unit and join date for the settings page |
 | PATCH | `/api/settings/username` | Change username (`{ username }`, 409 if taken) |
 | PATCH | `/api/settings/password` | Change password (`{ currentPassword, newPassword, confirmPassword }`), logs out other sessions |
 | PATCH | `/api/settings/privacy` | Set profile visibility (`{ isPrivate }`, friends-only by default) |
+| PATCH | `/api/settings/weight-unit` | Set display unit for weights (`{ weightUnit: 'lb' \| 'kg' }`, lb by default). Weights in the API are always kg |
 | POST | `/api/settings/logout-others` | End every session except the current one |
 | DELETE | `/api/settings/account` | Delete the account (`{ password }`) and everything that belongs to it |
 | GET | `/api/exercises?q=&muscle=&equipment=&limit=&offset=` | Search the exercise library (limit default 25, max 100) |
+| GET | `/api/exercises/:id/alternatives?level=&equipment=&exclude=&limit=` | Exercises to swap in for this one (same muscle) |
+| POST | `/api/recommendations/plan` | Preview a weekly plan (login required, nothing saved) |
+| POST | `/api/recommendations/save` | Save a previewed plan as one workout template per day (login required) |
+| GET | `/api/templates` | Signed-in user's workout templates with their exercises and targets |
+| GET | `/api/templates/:id` | One of the user's templates (404 for anyone else's) |
+| GET | `/api/templates/completions?from=&to=` | Workouts saved from plan days in a date range (up to 62 days), for the planner's done marks |
+| DELETE | `/api/templates/:id` | Delete one of the user's templates |
+| GET | `/api/effort/pending` | The latest workout from the last 48 hours still waiting for an effort rating, or null |
+| PUT | `/api/effort/:workoutId` | Rate a workout `{ "effort": 1-10 }`, or `{ "skip": true }` to stop being asked |
+| GET | `/api/insights?weeks=4&tz=America/New_York` | Insights from the user's recent workouts (`weeks`: 4, 8 or 12) |
 
 Exercise data comes from [free-exercise-db](https://github.com/yuhonas/free-exercise-db) (public domain).
+
+### Recommendations
+
+The plan page at `/plan/` uses these endpoints: generate a preview, swap or remove exercises, then save.
+
+`POST /api/recommendations/plan` takes optional preferences:
+
+```json
+{ "goal": "hypertrophy", "daysPerWeek": 4, "minutesPerSession": 60, "level": "beginner", "equipment": ["dumbbell"] }
+```
+
+- `goal`: `strength`, `hypertrophy` (default) or `endurance`
+- `daysPerWeek`: 1–6 (default 3); `minutesPerSession`: 20–180 (default 60)
+- `level`: `beginner` (default), `intermediate` or `expert`
+- `equipment`: leave out for a full gym; bodyweight is always allowed
+
+It returns `{ plan: { ...preferences, split, days: [{ day, name, focus, exercises: [...] }] } }`. Each exercise has
+`exercise_id`, `name`, `primary_muscle`, `equipment`, `mechanic`, `tracking_type`, `sets`, `rep_min`, `rep_max`
+and `duration_secs` (timed exercises have no reps). Exercises from the user's last 5 workouts are avoided when possible.
+
+To swap one, call `/api/exercises/:id/alternatives` with the same `level` and `equipment` (comma-separated), and
+`exclude` set to the ids already in that day.
+
+To save, `POST /api/recommendations/save` with `{ name, days }`, where `days` is the (edited) `plan.days`. Only `name`,
+`exercises[].exercise_id`, `sets`, `rep_min`, `rep_max` and `duration_secs` are read, so other fields can be
+dropped to stay under the 10 KB request limit. Each day becomes a workout template named `<plan name> - <day name>`,
+with the top of the rep range as its target reps.
+
+Saved days are listed at `/my-plans/`. Start opens `/workouts/create/?template=ID`, which fills in the
+workout name, exercises, one row per target set and the target reps or seconds; the user adds weights and saves.
+
+Plan days can also go on the Planner calendar. A calendar day stores saved workout ids (`"12"`) and plan day
+ids prefixed with `t` (`"t12"`); `POST/PUT /api/plans` checks both belong to the user. A plan day shows a
+Start link to `/workouts/create/?template=ID&date=YYYY-MM-DD`; saving sends `templateId` and `plannedFor`
+with the workout (stored as `workouts.template_id` and `planned_for`), and the calendar then shows that day
+as Done, linking to the workout. Workouts started from My plans have no `plannedFor` and count on the day they
+were completed. The planner opens the most recently saved plan that includes today.
+
+### Effort and insights
+
+After a workout is saved, its page asks "How hard was this workout?" (1–10, or Skip). If that's ignored, the
+dashboard asks again for the latest unrated workout from the last 48 hours. Workouts logged before
+`completed_at` was added have no date, so they are never asked about and don't appear in insights.
+
+The insights page at `/insights/` uses `GET /api/insights`. The analysis lives in `lib/insights.js` (unit tested in
+`test/insights.test.js`) and returns, for the last 4, 8 or 12 whole weeks (Monday start, in the browser's time zone):
+
+- `totals`: workouts, sets, active days and leg days
+- `groups`: sets per muscle group (chest, back, shoulders, arms, legs, core) and days since each was last trained
+- `neglected`: groups untrained for 10+ days (only once there are at least 2 workouts)
+- `weeks`: workouts, leg days (legs are at least a third of the sets), sets and average effort per week
+- `effort`: rated sessions, average, last-3 average, trend, and `fatigued` when the last 3 average 8 or more
+- `days`: workouts and sets for every day, used by the activity heat map
+- `notes`: short plain-language takeaways shown at the top of the page
 
 All workout/post endpoints require a session. Workouts are scoped to their owner;
 workout tags are checked on the server before saving. Feed queries include only

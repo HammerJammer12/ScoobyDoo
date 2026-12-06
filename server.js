@@ -49,7 +49,7 @@ async function loadUser(req, _res, next) {
     const s = rows[0];
     if (s && Number(s.expires_at) > Date.now()) {
       const result = await pool.query(
-        'SELECT id, username, created_at FROM users WHERE id = $1',
+        'SELECT id, username, created_at, weight_unit FROM users WHERE id = $1',
         [s.user_id]
       );
       req.user = result.rows[0] || null;
@@ -151,10 +151,11 @@ app.get('/api/me', requireAuth, (req, res) => {
   res.json({ user: req.user });
 });
 
+app.use('/api', requireAuth, require('./routes/workouts'))
 app.use('/api/plans', requireAuth, require('./routes/plans'));
 app.use('/api/workouts', requireAuth, require('./routes/workout-views'));
 app.get('/api/dashboard', requireAuth, async (req, res) => {
-  res.json(await getDashboard(req.user.id));
+  res.json({ ...await getDashboard(req.user.id), weightUnit: req.user.weight_unit });
 });
 app.use('/api', requireAuth, require('./routes/posts'));
 app.use('/api/settings', requireAuth, require('./routes/settings'));
@@ -183,6 +184,24 @@ app.get('/api/exercises', async (req, res) => {
       images: image_paths.map((p) => EXERCISE_IMAGE_BASE + p),
     })),
   });
+});
+
+app.use('/api/templates', requireAuth, require('./routes/templates'));
+app.use('/api/effort', requireAuth, require('./routes/effort'));
+app.use('/api/insights', requireAuth, require('./routes/insights'));
+app.use('/api', require('./routes/recommendations')({ requireAuth }));
+
+const workoutPages = path.join(__dirname, 'public', 'workouts');
+
+app.get('/workouts', (_req, res) =>
+  res.sendFile(path.join(workoutPages, 'history', 'workouts.html')));
+
+app.get('/workouts/create', (_req, res) =>
+  res.sendFile(path.join(workoutPages, 'create', 'index.html')));
+
+app.get('/workouts/:id', (req, res, next) => {
+  if (!/^\d+$/.test(req.params.id)) return next();
+  res.sendFile(path.join(workoutPages, 'details', 'workout.html'));
 });
 
 app.use(express.static(path.join(__dirname, 'public')));

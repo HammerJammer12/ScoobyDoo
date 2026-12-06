@@ -1,4 +1,7 @@
-const { Pool } = require('pg');
+const { Pool, types } = require('pg');
+
+// pg returns NUMERIC (OID 1700) as strings to avoid precision loss; our weights are 3-decimal kg, safe as JS numbers
+types.setTypeParser(1700, parseFloat);
 
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL, // postgres://user:pass@localhost:5432/liftlog
@@ -26,6 +29,14 @@ const RENAME_LEGACY = `
       EXECUTE format('ALTER TABLE %I RENAME COLUMN %I TO %I',
         r.table_name, r.column_name, replace(r.column_name, 'excercise', 'exercise'));
     END LOOP;
+
+    -- target_weight was unitless; it is kg like workout_sets.weight_kgs
+    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema()
+               AND table_name = 'template_exercises' AND column_name = 'target_weight')
+       AND NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema()
+               AND table_name = 'template_exercises' AND column_name = 'target_weight_kgs') THEN
+      ALTER TABLE template_exercises RENAME COLUMN target_weight TO target_weight_kgs;
+    END IF;
   END $$;
 `;
 
@@ -62,6 +73,7 @@ async function init() {
     ALTER TABLE users ADD CONSTRAINT users_color_palette_check CHECK (color_palette IN ('a','b','c','d','e','f','g','h','i','j'));
     ALTER TABLE users ADD COLUMN IF NOT EXISTS color_mode TEXT NOT NULL DEFAULT 'light' CHECK (color_mode IN ('light', 'dark'));
     ALTER TABLE users ADD COLUMN IF NOT EXISTS text_size TEXT NOT NULL DEFAULT 'default' CHECK (text_size IN ('default', 'large', 'extra-large'));
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS weight_unit TEXT NOT NULL DEFAULT 'lb' CHECK (weight_unit IN ('lb', 'kg'));
 
     CREATE TABLE IF NOT EXISTS sessions (
       token TEXT PRIMARY KEY,
@@ -104,7 +116,7 @@ async function init() {
       position_in_workout INTEGER NOT NULL,
       target_sets INTEGER,
       target_reps INTEGER,
-      target_weight INTEGER,
+      target_weight_kgs NUMERIC(8,3),
       target_duration INTEGER,
       target_distance INTEGER
     );
@@ -115,6 +127,14 @@ async function init() {
       template_id INTEGER REFERENCES workout_templates(id) ON DELETE SET NULL,
       name TEXT NOT NULL
     );
+    -- Older workouts keep a NULL completed_at so they are never asked about; new ones default to now.
+    ALTER TABLE workouts ADD COLUMN IF NOT EXISTS completed_at TIMESTAMPTZ;
+    ALTER TABLE workouts ALTER COLUMN completed_at SET DEFAULT now();
+    -- Perceived effort for the whole session, 1 (very easy) to 10 (max effort); skipped = declined to rate.
+    ALTER TABLE workouts ADD COLUMN IF NOT EXISTS effort SMALLINT CHECK (effort BETWEEN 1 AND 10);
+    ALTER TABLE workouts ADD COLUMN IF NOT EXISTS effort_skipped BOOLEAN NOT NULL DEFAULT false;
+    -- The planner day a workout was started from (with template_id), so the calendar can mark it done.
+    ALTER TABLE workouts ADD COLUMN IF NOT EXISTS planned_for DATE;
 
     CREATE TABLE IF NOT EXISTS workout_plans (
       id SERIAL PRIMARY KEY,
@@ -138,7 +158,7 @@ async function init() {
       id SERIAL PRIMARY KEY,
       workout_exercise_id INTEGER NOT NULL REFERENCES workout_exercises(id) ON DELETE CASCADE,
       set_number INTEGER NOT NULL,
-      weight_kgs INTEGER,
+      weight_kgs NUMERIC(8,3),
       reps INTEGER,
       duration_secs INTEGER,
       distance_meters INTEGER
@@ -150,9 +170,16 @@ async function init() {
       exercise_id INTEGER NOT NULL REFERENCES exercises(id) ON DELETE CASCADE,
       set_id INTEGER NOT NULL REFERENCES workout_sets(id) ON DELETE CASCADE,
       record_type TEXT NOT NULL CHECK(record_type in ('max_weight', 'max_reps', 'max_set_volume', 'max_est_1rm')),
-      value INTEGER NOT NULL,
+      value NUMERIC(8,3) NOT NULL, -- kg for weight/volume/1rm records, a count for max_reps
       date_achieved DATE DEFAULT CURRENT_DATE
     );
+
+    -- Existing databases created these as INTEGER; decimals let lb entries round-trip exactly
+    ALTER TABLE workout_sets ALTER COLUMN weight_kgs TYPE NUMERIC(8,3);
+    ALTER TABLE template_exercises ALTER COLUMN target_weight_kgs TYPE NUMERIC(8,3);
+    ALTER TABLE personal_records ALTER COLUMN value TYPE NUMERIC(8,3);
+
+    CREATE UNIQUE INDEX IF NOT EXISTS ux_exercises_name ON exercises (lower(name));
 
     CREATE TABLE IF NOT EXISTS friendships (
       user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -209,6 +236,7 @@ async function init() {
     ) ON CONFLICT (user_id, friend_id) DO UPDATE SET status = 'accepted';
   `);
 }
+//remove this insert once we got the api hooked up
 
 // One summary per workout; the first exercise supplies its muscle metadata.
 const WORKOUT_SELECT = `
@@ -228,16 +256,74 @@ async function getWorkouts(userId, id = null) {
   return rows;
 }
 
+async function getWorkoutHistory(userId) {
+  const { rows } = await pool.query(
+    `SELECT w.id,
+            COUNT(DISTINCT we.id)::int AS exercise_count,
+            COUNT(ws.id)::int          AS set_count
+       FROM workouts w
+       LEFT JOIN workout_exercises we ON we.workout_id = w.id
+       LEFT JOIN workout_sets ws      ON ws.workout_exercise_id = we.id
+      WHERE w.user_id = $1
+      GROUP BY w.id
+      ORDER BY w.id DESC`,
+    [userId]
+  );
+
+  const base = new Map((await getWorkouts(userId)).map((w) => [w.id, w]));
+
+  return rows.map((r) => ({
+    ...base.get(String(r.id)),
+    exerciseCount: r.exercise_count,
+    setCount: r.set_count,
+  }));
+}
+
 async function getWorkout(userId, id) {
-  const [workout] = await getWorkouts(userId, id);
+  const { rows: [workout] } = await pool.query(
+    'SELECT id, name FROM workouts WHERE id = $1 AND user_id = $2',
+    [id, userId]
+  );
   if (!workout) return null;
-  const { rows } = await pool.query(`
-    SELECT s.* FROM workout_sets s
-    JOIN workout_exercises we ON we.id = s.workout_exercise_id
-    JOIN workouts w ON w.id = we.workout_id
-    WHERE w.id = $1 AND w.user_id = $2
-    ORDER BY we.position_in_workout, we.id, s.set_number, s.id`, [id, userId]);
-  return { ...workout, sets: rows };
+
+  const { rows } = await pool.query(
+    `SELECT we.id AS workout_exercise_id,
+            e.id AS exercise_id, e.name, e.primary_muscle, e.tracking_type,
+            ws.set_number, ws.weight_kgs, ws.reps, ws.duration_secs, ws.distance_meters
+       FROM workout_exercises we
+       JOIN exercises e ON e.id = we.exercise_id
+       LEFT JOIN workout_sets ws ON ws.workout_exercise_id = we.id
+      WHERE we.workout_id = $1
+      ORDER BY we.position_in_workout, we.id, ws.set_number`,
+    [id]
+  );
+
+  const exercises = [];
+  const byWe = new Map();
+  for (const r of rows) {
+    let ex = byWe.get(r.workout_exercise_id);
+    if (!ex) {
+      ex = {
+        exerciseId: r.exercise_id,
+        name: r.name,
+        primaryMuscle: r.primary_muscle,
+        trackingType: r.tracking_type,
+        sets: [],
+      };
+      byWe.set(r.workout_exercise_id, ex);
+      exercises.push(ex);
+    }
+    if (r.set_number != null) {
+      const set = { setNumber: r.set_number };
+      if (r.weight_kgs != null) set.weightKgs = r.weight_kgs;
+      if (r.reps != null) set.reps = r.reps;
+      if (r.duration_secs != null) set.durationSecs = r.duration_secs;
+      if (r.distance_meters != null) set.distanceMeters = r.distance_meters;
+      ex.sets.push(set);
+    }
+  }
+
+  return { id: workout.id, name: workout.name, exercises };
 }
 
 // Posts are readable by their author and accepted friends, in either direction.
@@ -314,4 +400,4 @@ async function getDashboard(userId) {
   return { summary, recentWorkouts, recentAchievements, recentOrder: 'save-order' };
 }
 
-module.exports = { pool, init, getWorkouts, getWorkout, getPosts, createPost, setPostLike, getDashboard };
+module.exports = { pool, init, getWorkouts, getWorkout, getPosts, createPost, setPostLike, getDashboard, getWorkoutHistory };

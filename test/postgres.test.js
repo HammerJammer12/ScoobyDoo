@@ -61,7 +61,7 @@ test('PostgreSQL posts, tags, feed visibility, and likes', { skip: !databaseUrl 
       assert.equal(list.data.source, 'database');
       assert.deepEqual(list.data.workouts.map(w => w.id), [String(workoutIds[0])]);
       assert.equal((await request(`/api/workouts/${workoutIds[1]}`)).status, 404);
-      assert.deepEqual((await request(`/api/workouts/${workoutIds[0]}`)).data.workout.sets, []);
+      assert.deepEqual((await request(`/api/workouts/${workoutIds[0]}`)).data.workout.exercises.flatMap(e => e.sets), []);
     });
     await t.test('dashboard counts and latest three saved workouts are scoped to the signed-in user', async () => {
       const added = [];
@@ -81,6 +81,14 @@ test('PostgreSQL posts, tags, feed visibility, and likes', { skip: !databaseUrl 
         assert.equal(dashboard.data.recentAchievements.length, 1);
         assert.equal(dashboard.data.recentAchievements[0].exercise_name, 'Dumbbell Curl');
         assert.equal(dashboard.data.recentAchievements[0].value, 20);
+        // The page converts PR values from kg, so it needs the viewer's unit alongside them
+        assert.equal(dashboard.data.weightUnit, 'lb');
+        await db.pool.query("UPDATE users SET weight_unit='kg' WHERE id=$1", [users[0].id]);
+        try {
+          assert.equal((await request('/api/dashboard')).data.weightUnit, 'kg');
+        } finally {
+          await db.pool.query("UPDATE users SET weight_unit='lb' WHERE id=$1", [users[0].id]);
+        }
         const other = (await request('/api/dashboard', { user: 1 })).data;
         assert.deepEqual(other.summary, { saved_workouts: 1, logged_sets: 0, personal_records: 0 });
         assert.deepEqual(other.recentWorkouts.map(w => w.id), [String(workoutIds[1])]);
@@ -146,6 +154,25 @@ test('PostgreSQL posts, tags, feed visibility, and likes', { skip: !databaseUrl 
         assert.equal((await request('/api/settings/appearance', {method:'PATCH',body:{palette:'a',mode:'light',textSize}})).status, 400);
       }
       assert.equal((await request('/api/settings')).data.appearance.textSize, 'extra-large');
+    });
+    await t.test('weight-unit and appearance preferences coexist without overwriting each other', async () => {
+      const initial = (await request('/api/settings')).data;
+      assert.equal(initial.weightUnit, 'lb');
+      const unit = await request('/api/settings/weight-unit', {method:'PATCH',body:{weightUnit:'kg'}});
+      assert.equal(unit.status, 200);
+      const afterUnit = (await request('/api/settings')).data;
+      assert.equal(afterUnit.weightUnit, 'kg');
+      assert.deepEqual(afterUnit.appearance, initial.appearance);
+      const appearance = {palette:'c',mode:'dark',textSize:'large'};
+      assert.equal((await request('/api/settings/appearance', {method:'PATCH',body:appearance})).status, 200);
+      const afterAppearance = (await request('/api/settings')).data;
+      assert.equal(afterAppearance.weightUnit, 'kg');
+      assert.deepEqual(afterAppearance.appearance, appearance);
+      const other = (await request('/api/settings', {user:1})).data;
+      assert.equal(other.weightUnit, 'lb');
+      assert.deepEqual(other.appearance, {palette:'a',mode:'light',textSize:'default'});
+      await request('/api/settings/appearance', {method:'PATCH',body:initial.appearance});
+      await request('/api/settings/weight-unit', {method:'PATCH',body:{weightUnit:initial.weightUnit}});
     });
     let taggedPost;
     await t.test('saves tagged and untagged posts in PostgreSQL; rejects foreign tags and invalid content', async () => {

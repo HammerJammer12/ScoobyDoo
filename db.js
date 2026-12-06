@@ -41,24 +41,8 @@ const RENAME_LEGACY = `
 `;
 
 async function init() {
-  // Match the exercise naming used by the team's newer feature branches.
-  await pool.query(`
-    DO $$ DECLARE r RECORD; BEGIN
-      FOR r IN SELECT * FROM (VALUES
-        ('excercises', 'exercises'), ('template_excercises', 'template_exercises'),
-        ('workout_excercises', 'workout_exercises')
-      ) AS t(old_name, new_name) LOOP
-        IF to_regclass(r.old_name) IS NOT NULL AND to_regclass(r.new_name) IS NULL THEN
-          EXECUTE format('ALTER TABLE %I RENAME TO %I', r.old_name, r.new_name);
-        END IF;
-      END LOOP;
-      FOR r IN SELECT table_name, column_name FROM information_schema.columns
-        WHERE table_schema = current_schema() AND column_name LIKE '%excercise%' LOOP
-        EXECUTE format('ALTER TABLE %I RENAME COLUMN %I TO %I', r.table_name,
-          r.column_name, replace(r.column_name, 'excercise', 'exercise'));
-      END LOOP;
-    END $$;
-  `);
+  // Upgrade legacy names before any schema changes reference the new columns.
+  await pool.query(RENAME_LEGACY);
   await pool.query(`
     CREATE TABLE IF NOT EXISTS users (
       id SERIAL PRIMARY KEY,
@@ -68,6 +52,11 @@ async function init() {
     );
     CREATE UNIQUE INDEX IF NOT EXISTS users_username_lower ON users (lower(username));
     ALTER TABLE users ADD COLUMN IF NOT EXISTS is_private BOOLEAN NOT NULL DEFAULT true;
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS color_palette TEXT NOT NULL DEFAULT 'a';
+    ALTER TABLE users DROP CONSTRAINT IF EXISTS users_color_palette_check;
+    ALTER TABLE users ADD CONSTRAINT users_color_palette_check CHECK (color_palette IN ('a','b','c','d','e','f','g','h','i','j'));
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS color_mode TEXT NOT NULL DEFAULT 'light' CHECK (color_mode IN ('light', 'dark'));
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS text_size TEXT NOT NULL DEFAULT 'default' CHECK (text_size IN ('default', 'large', 'extra-large'));
     ALTER TABLE users ADD COLUMN IF NOT EXISTS weight_unit TEXT NOT NULL DEFAULT 'lb' CHECK (weight_unit IN ('lb', 'kg'));
 
     CREATE TABLE IF NOT EXISTS sessions (

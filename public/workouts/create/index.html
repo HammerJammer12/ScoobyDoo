@@ -4,11 +4,17 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Create Workout</title>
+  <script src="/palettes.js"></script>
+  <script src="/appearance.js"></script>
   <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/appearance.css">
+  <link rel="stylesheet" href="/pages.css">
 </head>
-<body>
-<main>
-  <p><a href="/">&larr; Home</a></p>
+<body class="feature-page" data-page="create-workout">
+<header class="topbar" id="site-navigation"></header>
+<main id="main-content" tabindex="-1">
+<div class="page-content">
+  <p class="page-back"><a href="/">&larr; Home</a></p>
   <h1>Create Workout</h1>
 
   <form id="workout-form" novalidate>
@@ -29,7 +35,9 @@
       <button class="primary" id="save" type="submit">Save workout</button>
     </div>
   </form>
+</div>
 </main>
+<script src="/navigation.js"></script>
 <script src="/workouts/create/createWorkout.js"></script>
 </body>
 </html>

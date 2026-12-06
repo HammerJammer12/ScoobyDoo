@@ -4,67 +4,19 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Insights</title>
+
+  <script src="/palettes.js"></script>
+  <script src="/appearance.js"></script>
   <link rel="stylesheet" href="/styles.css">
-  <style>
-    /* Page styles; colors follow the site's black-on-white boxes */
-    main { max-width: 760px; margin: 0 auto; padding: 16px; }
-    .box { border: 1.5px solid #242424; padding: 14px 16px; margin-bottom: 18px; }
-    .box h2 { margin: 0 0 10px; font-size: 1rem; text-transform: uppercase; letter-spacing: .04em; }
-    .head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
-    .head h1 { margin: 0; }
-    .range { display: flex; gap: 4px; }
-    .range button[aria-pressed="true"] { color: #fff; background: #242424; border-color: #242424; }
-    .tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 14px 0 18px; }
-    .tile { border: 1.5px solid #242424; padding: 10px 12px; }
-    .tile .value { font-size: 1.6rem; font-weight: 700; font-variant-numeric: tabular-nums; }
-    .tile .label { font-size: .8rem; color: #595959; }
-    .notes { margin: 0; padding-left: 1.2rem; }
-    .notes li { margin: 4px 0; }
-    .notes .flag { font-weight: 600; }
-
-    .heat { display: grid; grid-auto-flow: column; grid-template-rows: repeat(7, 16px); gap: 3px; width: max-content; }
-    .heat-wrap { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; }
-    .heat-days { display: grid; grid-template-rows: repeat(7, 16px); gap: 3px; font-size: .7rem; color: #595959; }
-    .heat-days span { line-height: 16px; }
-    .cell { width: 16px; height: 16px; border-radius: 3px; background: #f1f1f1; }
-    .cell.future { background: transparent; }
-    .lv1 { background: #d4d4d4; } .lv2 { background: #a3a3a3; } .lv3 { background: #666; } .lv4 { background: #242424; }
-    .legend { display: flex; align-items: center; gap: 3px; font-size: .75rem; color: #595959; margin-top: 8px; }
-    .legend .cell { width: 12px; height: 12px; }
-
-    .bars { display: grid; grid-template-columns: max-content 1fr max-content; grid-auto-flow: dense; gap: 8px 10px; align-items: center; }
-    .bar-label { font-size: .9rem; }
-    .bar-track { min-width: 0; grid-column: 2; }
-    .bar { height: 14px; background: #242424; border-radius: 0 4px 4px 0; min-width: 2px; }
-    .bar.none { background: transparent; border-left: 2px solid #aaa; border-radius: 0; }
-    .bar-value { font-size: .8rem; color: #595959; white-space: nowrap; grid-column: 3; }
-
-    #effort-chart-wrap { min-width: 120px; }
-    .effort-chart { display: flex; align-items: flex-end; gap: 4px; height: 120px; border-bottom: 1px solid #aaa; padding-top: 4px; position: relative; }
-    .effort-chart .col { flex: 1; display: flex; align-items: flex-end; height: 100%; cursor: default; }
-    .effort-chart .col span { width: 100%; background: #242424; border-radius: 4px 4px 0 0; }
-    .effort-chart .col:hover span, .effort-chart .col:focus span { background: #666; }
-    .effort-axis { display: flex; justify-content: space-between; font-size: .75rem; color: #595959; margin-top: 4px; }
-
-    table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
-    th, td { text-align: right; padding: 6px 8px; border-bottom: 1px solid #ddd; }
-    th:first-child, td:first-child { text-align: left; white-space: nowrap; }
-    th { font-size: .8rem; color: #595959; font-weight: 600; }
-
-    .tip { position: fixed; z-index: 10; pointer-events: none; background: #242424; color: #fff; font-size: .8rem; padding: 6px 8px; border-radius: 4px; max-width: 220px; }
-    @media (max-width: 40rem) {
-      .tiles { grid-template-columns: repeat(2, 1fr); }
-      .box { padding: 10px; }
-      /* Label and value on one line, the bar full width below */
-      .bars { grid-template-columns: 1fr max-content; gap: 2px 8px; }
-      .bar-value { grid-column: 2; }
-      .bar-track { grid-column: 1 / -1; margin-bottom: 8px; }
-    }
-  </style>
+  <link rel="stylesheet" href="/appearance.css">
+  <link rel="stylesheet" href="/pages.css">
+  <link rel="stylesheet" href="/insights/insights.css">
 </head>
-<body>
-<main>
-  <p><a href="/">&larr; Home</a></p>
+<body class="feature-page" data-page="insights">
+<header class="topbar" id="site-navigation"></header>
+<main id="main-content" tabindex="-1">
+<div class="page-content">
+  <p class="page-back"><a href="/">&larr; Home</a></p>
   <div class="head">
     <h1>Insights</h1>
     <div class="range" role="group" aria-label="Time range">
@@ -109,7 +61,9 @@
     </section>
   </div>
   <div class="tip" id="tip" hidden></div>
+</div>
 </main>
+<script src="/navigation.js"></script>
 <script src="insightsPage.js"></script>
 </body>
 </html>

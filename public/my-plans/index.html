@@ -4,36 +4,48 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>My Plans</title>
-  <style>
-    /* Page-only styles until we have a shared stylesheet (#3). */
-    body { margin: 0; font-family: system-ui, sans-serif; background: #f8f9fa; color: #1e1e1e; }
-    main { max-width: 720px; margin: 0 auto; padding: 16px; }
-    .card { background: #fff; border: 1px solid #dee2e6; border-radius: 8px; padding: 16px 20px; margin-bottom: 20px; }
-    .card h2 { margin: 0 0 12px; font-size: 1.2rem; }
-    .muted, .meta { color: #6c757d; font-size: 0.85rem; }
-    .meta { text-transform: capitalize; }
-    .msg.error { color: #e03131; }
-    button, .button { font: inherit; font-size: 0.9rem; padding: 6px 12px; border-radius: 6px; border: 1px solid #adb5bd; background: #e9ecef; color: inherit; cursor: pointer; text-decoration: none; }
-    .button.primary { background: #1971c2; border-color: #1971c2; color: #fff; }
-    button.danger { background: #e03131; border-color: #e03131; color: #fff; }
-    button:disabled { opacity: 0.6; cursor: default; }
-    .day { border-top: 1px solid #f1f3f5; padding: 12px 0; }
-    .day:first-of-type { border-top: 0; padding-top: 0; }
-    .day-head { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-    .day-head h3 { margin: 0; font-size: 1rem; flex: 1; }
-    .exercises { margin: 6px 0 0; padding-left: 20px; }
-    .exercises li { margin: 2px 0; }
-    .rx { white-space: nowrap; font-variant-numeric: tabular-nums; color: #495057; }
-  </style>
+
+  <script src="/palettes.js"></script>
+  <script src="/appearance.js"></script>
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/appearance.css">
+  <link rel="stylesheet" href="/pages.css">
 </head>
-<body>
-<main>
-  <p><a href="/">&larr; Home</a></p>
-  <h1>My plans</h1>
-  <p class="muted">Start a day to log it as a workout. <a href="/plan/">Build a new plan</a></p>
-  <p id="status" class="muted" role="status">Loading…</p>
-  <div id="plans"></div>
+<body class="feature-page" data-page="my-plans">
+<header class="topbar" id="site-navigation"></header>
+<main id="main-content" tabindex="-1">
+<div class="page-content">
+  <p class="page-back"><a href="/">&larr; Home</a></p>
+  <div class="plans-page-heading">
+    <div><p class="plans-eyebrow">Your training library</p><h1>My plans</h1><p class="muted">Your routines, ready for your next workout.</p></div>
+    <a class="button primary" href="/plan/">＋ Build a plan</a>
+  </div>
+  <div id="plan-summary" class="plan-library-summary" hidden>
+    <span><strong id="plan-count">0</strong> <span id="plan-count-label">saved plans</span></span>
+    <span><strong id="day-count">0</strong> <span id="day-count-label">workout days</span></span>
+  </div>
+  <p id="status" class="muted" role="status">Loading your plans…</p>
+  <button id="retry-plans" type="button" hidden>Retry loading plans</button>
+  <section id="plans-empty" class="card plans-empty" aria-labelledby="plans-empty-title" hidden>
+    <div class="plans-empty-icon" aria-hidden="true">
+      <svg viewBox="0 0 64 64" width="64" height="64" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="10" y="14" width="44" height="40" rx="7"/><path d="M10 26h44M22 9v11M42 9v11M24 40h16M22 35v10M42 35v10"/></svg>
+    </div>
+    <div class="plans-empty-copy">
+      <p class="plans-eyebrow">A fresh start</p>
+      <h2 id="plans-empty-title">Your next routine starts here</h2>
+      <p class="muted">No saved plans yet. Build one around your goals, equipment, and schedule, then save it to your library.</p>
+      <a class="button primary" href="/plan/">Build your first plan <span aria-hidden="true">↗</span></a>
+    </div>
+  </section>
+  <ol id="plans-guide" class="plans-guide" aria-label="How saved plans work" hidden>
+    <li><span class="plan-step" aria-hidden="true">1</span><div><h2>Make it yours</h2><p>Choose your goal, equipment, and training days.</p></div></li>
+    <li><span class="plan-step" aria-hidden="true">2</span><div><h2>Save your routine</h2><p>Review the exercises and keep your plan here.</p></div></li>
+    <li><span class="plan-step" aria-hidden="true">3</span><div><h2>Start a workout</h2><p>Pick a saved day and log your sets as you train.</p></div></li>
+  </ol>
+  <div id="plans" class="saved-plan-library"></div>
+</div>
 </main>
+<script src="/navigation.js"></script>
 <script src="myPlans.js"></script>
 </body>
 </html>

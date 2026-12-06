@@ -56,7 +56,10 @@
   }
 
   document.querySelectorAll('[data-view]').forEach((button) => {
-    button.addEventListener('click', () => showView(button.dataset.view));
+    button.addEventListener('click', () => {
+      history.replaceState(null, '', `#${button.dataset.view}`);
+      showView(button.dataset.view);
+    });
   });
   const wideNavigation = window.matchMedia('(min-width: 513px)');
   function setNavigation(open) {
@@ -73,6 +76,7 @@
 
   function showUser(user) {
     currentUser = user;
+    window.appAppearance.load();
     sessionVersion += 1;
     feedLoaded = false;
     $('auth-dialog').close();
@@ -84,11 +88,23 @@
     $('nav-user').textContent = user.username;
     $('welcome').textContent = `Welcome, ${user.username}. Here’s your training at a glance.`;
     feedView.initialize(user);
-    showView('dashboard', false);
+    showLocationView();
   }
+
+  function showLocationView() {
+    if (!currentUser) return;
+    const target = location.hash.slice(1);
+    showView(['dashboard', 'planner', 'community', 'profile'].includes(target) ? target : 'dashboard', false);
+    if (target === 'progress') dashboardView.showProgress();
+    if (target === 'achievements') $('dashboard-achievements-card').focus();
+  }
+  window.addEventListener('hashchange', () => {
+    if (location.hash !== '#main-content') showLocationView();
+  });
 
   function showLanding() {
     currentUser = null;
+    window.appAppearance.reset();
     document.body.classList.remove('signed-in', 'nav-open');
     $('nav-toggle').hidden = true;
     sessionVersion += 1;

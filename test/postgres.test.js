@@ -38,6 +38,27 @@ test('PostgreSQL posts, tags, feed visibility, and likes', { skip: !databaseUrl 
       assert.equal(friendships.length, 3);
       assert.ok(friendships.every(f => f.status === 'accepted' && f.user_id !== f.friend_id));
     });
+    await t.test('startup renames legacy template weights before changing their type and preserves saved values', async () => {
+      const {rows:[template]} = await db.pool.query("INSERT INTO workout_templates (user_id,name) VALUES ($1,'Legacy template') RETURNING id", [users[0].id]);
+      try {
+        await db.pool.query(`ALTER TABLE template_exercises ALTER COLUMN target_weight_kgs TYPE INTEGER;
+          ALTER TABLE template_exercises RENAME COLUMN target_weight_kgs TO target_weight`);
+        const {rows:[exercise]} = await db.pool.query(`INSERT INTO template_exercises
+          (template_id,exercise_id,position_in_workout,target_weight) VALUES ($1,1,1,45) RETURNING id`, [template.id]);
+        await db.init();
+        await db.init();
+        const {rows:[saved]} = await db.pool.query('SELECT target_weight_kgs FROM template_exercises WHERE id=$1', [exercise.id]);
+        assert.equal(saved.target_weight_kgs, 45);
+        const {rows:[column]} = await db.pool.query(`SELECT data_type FROM information_schema.columns
+          WHERE table_schema=current_schema() AND table_name='template_exercises' AND column_name='target_weight_kgs'`);
+        assert.equal(column.data_type, 'numeric');
+        await db.pool.query('UPDATE template_exercises SET target_weight_kgs=45.125 WHERE id=$1', [exercise.id]);
+        await db.init();
+        assert.equal((await db.pool.query('SELECT target_weight_kgs FROM template_exercises WHERE id=$1', [exercise.id])).rows[0].target_weight_kgs, 45.125);
+      } finally {
+        await db.pool.query('DELETE FROM workout_templates WHERE id=$1', [template.id]);
+      }
+    });
     const cookies = [];
     for (const user of users) {
       const token = crypto.randomBytes(24).toString('hex');
@@ -125,6 +146,54 @@ test('PostgreSQL posts, tags, feed visibility, and likes', { skip: !databaseUrl 
       ]) assert.equal((await request(path, {method:'PUT',body})).status, 400);
       assert.equal((await request(path)).data.plan.name, 'February');
       await db.pool.query('DELETE FROM workout_plans WHERE id=$1', [saved.data.id]);
+    });
+    await t.test('appearance settings persist all twenty theme combinations and stay scoped to the signed-in account', async () => {
+      assert.equal((await request('/api/settings', {user:null})).status, 401);
+      assert.equal((await request('/api/settings/appearance', {user:null,method:'PATCH',body:{palette:'a',mode:'light'}})).status, 401);
+      assert.deepEqual((await request('/api/settings')).data.appearance, {palette:'a',mode:'light',textSize:'default'});
+      for (const palette of Object.keys(require('../public/palettes'))) for (const mode of ['light','dark']) {
+        const response = await request('/api/settings/appearance', {method:'PATCH',body:{palette,mode}});
+        assert.equal(response.status, 200);
+        assert.deepEqual((await request('/api/settings')).data.appearance, {palette,mode,textSize:'default'});
+        assert.deepEqual((await request('/api/settings', {user:1})).data.appearance, {palette:'a',mode:'light',textSize:'default'});
+      }
+      for (const body of [{palette:'unknown',mode:'dark'}, {palette:'a',mode:'auto'}, {palette:'a'}, {palette:['a'],mode:'light'}]) {
+        assert.equal((await request('/api/settings/appearance', {method:'PATCH',body})).status, 400);
+      }
+      assert.deepEqual((await request('/api/settings')).data.appearance, {palette:'j',mode:'dark',textSize:'default'});
+    });
+    await t.test('text size persists, validates values, and is preserved when older clients only save a palette', async () => {
+      for (const textSize of ['default', 'large', 'extra-large']) {
+        const result = await request('/api/settings/appearance', {method:'PATCH',body:{palette:'b',mode:'dark',textSize}});
+        assert.equal(result.status, 200);
+        assert.equal((await request('/api/settings')).data.appearance.textSize, textSize);
+        assert.equal((await request('/api/settings', {user:1})).data.appearance.textSize, 'default');
+      }
+      await request('/api/settings/appearance', {method:'PATCH',body:{palette:'a',mode:'light'}});
+      assert.equal((await request('/api/settings')).data.appearance.textSize, 'extra-large');
+      for (const textSize of ['small', 150, null, ['large']]) {
+        assert.equal((await request('/api/settings/appearance', {method:'PATCH',body:{palette:'a',mode:'light',textSize}})).status, 400);
+      }
+      assert.equal((await request('/api/settings')).data.appearance.textSize, 'extra-large');
+    });
+    await t.test('weight-unit and appearance preferences coexist without overwriting each other', async () => {
+      const initial = (await request('/api/settings')).data;
+      assert.equal(initial.weightUnit, 'lb');
+      const unit = await request('/api/settings/weight-unit', {method:'PATCH',body:{weightUnit:'kg'}});
+      assert.equal(unit.status, 200);
+      const afterUnit = (await request('/api/settings')).data;
+      assert.equal(afterUnit.weightUnit, 'kg');
+      assert.deepEqual(afterUnit.appearance, initial.appearance);
+      const appearance = {palette:'c',mode:'dark',textSize:'large'};
+      assert.equal((await request('/api/settings/appearance', {method:'PATCH',body:appearance})).status, 200);
+      const afterAppearance = (await request('/api/settings')).data;
+      assert.equal(afterAppearance.weightUnit, 'kg');
+      assert.deepEqual(afterAppearance.appearance, appearance);
+      const other = (await request('/api/settings', {user:1})).data;
+      assert.equal(other.weightUnit, 'lb');
+      assert.deepEqual(other.appearance, {palette:'a',mode:'light',textSize:'default'});
+      await request('/api/settings/appearance', {method:'PATCH',body:initial.appearance});
+      await request('/api/settings/weight-unit', {method:'PATCH',body:{weightUnit:initial.weightUnit}});
     });
     let taggedPost;
     await t.test('saves tagged and untagged posts in PostgreSQL; rejects foreign tags and invalid content', async () => {

@@ -34,6 +34,41 @@
     }
   }
 
+  // End-of-workout summary: goals this workout completed (the server marks them when the workout is saved)
+  async function showCompletedGoals(workoutId) {
+    try {
+      const res = await fetch(`/api/goals?workout=${encodeURIComponent(workoutId)}`, { credentials: 'same-origin' });
+      if (!res.ok) return;
+      const { goals = [] } = await res.json();
+      if (!goals.length) return;
+      const box = $('goals-complete');
+      const heading = document.createElement('h2');
+      heading.id = 'goals-complete-title';
+      heading.textContent = goals.length === 1 ? '🎉 Goal complete!' : `🎉 ${goals.length} goals complete!`;
+      const list = document.createElement('ul');
+      for (const goal of goals) {
+        const item = document.createElement('li');
+        const title = document.createElement('strong');
+        title.textContent = goal.title;
+        item.append(title, ` · ${goal.detail}`);
+        list.appendChild(item);
+      }
+      const link = document.createElement('a');
+      link.href = '/#achievements';
+      link.textContent = 'See all your goals';
+      const close = document.createElement('button');
+      close.type = 'button';
+      close.className = 'goals-complete-close';
+      close.setAttribute('aria-label', 'Dismiss');
+      close.textContent = '×';
+      close.addEventListener('click', () => { box.hidden = true; });
+      box.replaceChildren(close, heading, list, link);
+      box.hidden = false;
+    } catch {
+      // The summary is extra; never block the workout page on it
+    }
+  }
+
   (async () => {
     const id = location.pathname.split('/').filter(Boolean).pop();
     if (!/^\d+$/.test(id)) return showError('No workout id given.');
@@ -69,7 +104,7 @@
         card.append(h, ol);
         $('exercises').appendChild(card);
       }
-      await askForEffort(w);
+      await Promise.all([showCompletedGoals(id), askForEffort(w)]);
     } catch (e) {
       showError(e.message);
     }

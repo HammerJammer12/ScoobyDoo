@@ -38,6 +38,27 @@ test('PostgreSQL posts, tags, feed visibility, and likes', { skip: !databaseUrl 
       assert.equal(friendships.length, 3);
       assert.ok(friendships.every(f => f.status === 'accepted' && f.user_id !== f.friend_id));
     });
+    await t.test('startup renames legacy template weights before changing their type and preserves saved values', async () => {
+      const {rows:[template]} = await db.pool.query("INSERT INTO workout_templates (user_id,name) VALUES ($1,'Legacy template') RETURNING id", [users[0].id]);
+      try {
+        await db.pool.query(`ALTER TABLE template_exercises ALTER COLUMN target_weight_kgs TYPE INTEGER;
+          ALTER TABLE template_exercises RENAME COLUMN target_weight_kgs TO target_weight`);
+        const {rows:[exercise]} = await db.pool.query(`INSERT INTO template_exercises
+          (template_id,exercise_id,position_in_workout,target_weight) VALUES ($1,1,1,45) RETURNING id`, [template.id]);
+        await db.init();
+        await db.init();
+        const {rows:[saved]} = await db.pool.query('SELECT target_weight_kgs FROM template_exercises WHERE id=$1', [exercise.id]);
+        assert.equal(saved.target_weight_kgs, 45);
+        const {rows:[column]} = await db.pool.query(`SELECT data_type FROM information_schema.columns
+          WHERE table_schema=current_schema() AND table_name='template_exercises' AND column_name='target_weight_kgs'`);
+        assert.equal(column.data_type, 'numeric');
+        await db.pool.query('UPDATE template_exercises SET target_weight_kgs=45.125 WHERE id=$1', [exercise.id]);
+        await db.init();
+        assert.equal((await db.pool.query('SELECT target_weight_kgs FROM template_exercises WHERE id=$1', [exercise.id])).rows[0].target_weight_kgs, 45.125);
+      } finally {
+        await db.pool.query('DELETE FROM workout_templates WHERE id=$1', [template.id]);
+      }
+    });
     const cookies = [];
     for (const user of users) {
       const token = crypto.randomBytes(24).toString('hex');

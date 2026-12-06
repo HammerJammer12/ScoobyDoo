@@ -56,7 +56,10 @@
   }
 
   document.querySelectorAll('[data-view]').forEach((button) => {
-    button.addEventListener('click', () => showView(button.dataset.view));
+    button.addEventListener('click', () => {
+      history.replaceState(null, '', `#${button.dataset.view}`);
+      showView(button.dataset.view);
+    });
   });
   const wideNavigation = window.matchMedia('(min-width: 513px)');
   function setNavigation(open) {
@@ -65,9 +68,6 @@
   }
   for (const id of ['nav-toggle', 'dashboard-menu']) $(id).addEventListener('click', () => setNavigation(!document.body.classList.contains('nav-open')));
   wideNavigation.addEventListener('change', () => setNavigation(wideNavigation.matches));
-  $('view-settings').addEventListener('click', () => {
-    window.location.assign('/settings/');
-  });
   $('view-progress').addEventListener('click', () => dashboardView.showProgress());
   $('view-achievements').addEventListener('click', () => {
     showView('dashboard', false);
@@ -88,8 +88,19 @@
     $('nav-user').textContent = user.username;
     $('welcome').textContent = `Welcome, ${user.username}. Here’s your training at a glance.`;
     feedView.initialize(user);
-    showView('dashboard', false);
+    showLocationView();
   }
+
+  function showLocationView() {
+    if (!currentUser) return;
+    const target = location.hash.slice(1);
+    showView(['dashboard', 'planner', 'community', 'profile'].includes(target) ? target : 'dashboard', false);
+    if (target === 'progress') dashboardView.showProgress();
+    if (target === 'achievements') $('dashboard-achievements-card').focus();
+  }
+  window.addEventListener('hashchange', () => {
+    if (location.hash !== '#main-content') showLocationView();
+  });
 
   function showLanding() {
     currentUser = null;

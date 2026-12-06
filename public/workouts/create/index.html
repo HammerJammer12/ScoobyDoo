@@ -17,6 +17,32 @@
       <input id="w-name" maxlength="100" placeholder="Push day" required>
     </div>
 
+    <div class="card">
+      <h2>Filter exercises</h2>
+      <div class="filter-grid">
+        <label>Search
+          <input type="search" id="f-search" placeholder="curl" autocomplete="off">
+        </label>
+        <label>Muscle
+          <select id="f-muscle"><option value="">Any muscle</option></select>
+        </label>
+        <label>Experience
+          <select id="f-level">
+            <option value="">Any level</option>
+            <option value="beginner">Beginner</option>
+            <option value="intermediate">Intermediate</option>
+            <option value="expert">Expert</option>
+          </select>
+        </label>
+      </div>
+      <fieldset>
+        <legend>Equipment</legend>
+        <label class="check"><input type="checkbox" id="f-full-gym" checked> I have a full gym</label>
+        <div id="f-equipment" class="checks" hidden></div>
+        <p class="muted">Bodyweight exercises are always included.</p>
+      </fieldset>
+      <p id="f-count" class="muted" role="status"></p>
+    </div>
     <div id="exercises"></div>
 
     <button type="button" id="add-exercise">+ Add exercise</button>

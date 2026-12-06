@@ -13,6 +13,8 @@
     ],
   };
 
+  const EQUIPMENT = ['barbell', 'dumbbell', 'cable', 'machine', 'kettlebells', 'bands', 'medicine ball', 'exercise ball', 'e-z curl bar', 'foam roll', 'other'];
+  const LEVELS = ['beginner', 'intermediate', 'expert'];
   let exercises = [];
   // Set when the form was filled from a plan day: which one, and (from the planner) the day it was planned for
   let templateId = null;
@@ -78,6 +80,72 @@
     renumberSets(setsEl);
   }
 
+   const capitalize = (s) => s[0].toUpperCase() + s.slice(1);
+
+  function matchingExercises() {
+    const words = $('f-search').value.toLowerCase().split(/\s+/).filter(Boolean);
+    const muscle = $('f-muscle').value;
+    const level = $('f-level').value;
+    const equipment = $('f-full-gym').checked
+      ? null
+      : ['body only', ...[...$('f-equipment').querySelectorAll('input:checked')].map((c) => c.value)];
+    return exercises.filter((e) => words.every((w) => e.name.toLowerCase().includes(w))
+      && (!muscle || e.primary_muscle === muscle)
+      // A level includes the easier ones, like the plan generator
+      && (!level || (e.level && LEVELS.indexOf(e.level) <= LEVELS.indexOf(level)))
+      && (!equipment || equipment.includes(e.equipment)));
+  }
+
+  function fillSelect(select, matches) {
+    const current = select.value;
+    const shown = matches.slice();
+    if (current && !shown.some((e) => String(e.id) === current)) {
+      const kept = exercises.find((e) => String(e.id) === current);
+      if (kept) shown.unshift(kept);
+    }
+    select.replaceChildren(...shown.map((e) => {
+      const opt = new Option(e.name, e.id);
+      opt.dataset.type = e.tracking_type;
+      return opt;
+    }));
+    if (current) select.value = current;
+  }
+
+  function applyFilters() {
+    const matches = matchingExercises();
+    for (const select of $('exercises').querySelectorAll('.exercise select')) {
+      const wasEmpty = !select.value;
+      fillSelect(select, matches);
+      if (wasEmpty && select.value) select.dispatchEvent(new Event('change'));
+    }
+    $('f-count').textContent = matches.length
+      ? `${matches.length} matching exercises`
+      : 'No exercises match these filters.';
+  }
+
+  function setUpFilters() {
+    const muscles = [...new Set(exercises.map((e) => e.primary_muscle))].sort();
+    $('f-muscle').append(...muscles.map((m) => new Option(capitalize(m), m)));
+    $('f-equipment').append(...EQUIPMENT.map((name) => {
+      const label = document.createElement('label');
+      label.className = 'check';
+      const box = document.createElement('input');
+      box.type = 'checkbox';
+      box.value = name;
+      box.checked = name === 'dumbbell';
+      label.append(box, capitalize(name));
+      return label;
+    }));
+    $('f-search').addEventListener('input', applyFilters);
+    $('f-search').addEventListener('keydown', (e) => { if (e.key === 'Enter') e.preventDefault(); });
+    for (const id of ['f-muscle', 'f-level', 'f-equipment']) $(id).addEventListener('change', applyFilters);
+    $('f-full-gym').addEventListener('change', () => {
+      $('f-equipment').hidden = $('f-full-gym').checked;
+      applyFilters();
+    });
+    applyFilters();
+  }
+
   function addExercise() {
     const exEl = document.createElement('div');
     exEl.className = 'card exercise';
@@ -89,13 +157,10 @@
     const lbl = document.createElement('label');
     lbl.textContent = 'Exercise';
     const select = document.createElement('select');
-    for (const e of exercises) {
-      const opt = document.createElement('option');
-      opt.value = e.id;
-      opt.textContent = e.name;
-      opt.dataset.type = e.tracking_type;
-      select.appendChild(opt);
-    }
+
+    select.required = true; 
+    fillSelect(select, matchingExercises());
+
     pick.append(lbl, select);
 
     const remove = document.createElement('button');
@@ -134,7 +199,11 @@
     for (const t of template.exercises) {
       const exEl = addExercise();
       const select = exEl.querySelector('select');
+
+      fillSelect(select, exercises);
       select.value = String(t.exercise_id);
+      fillSelect(select, matchingExercises());
+
       const setsEl = exEl.querySelector('.sets');
       setsEl.innerHTML = '';
       for (let i = 0; i < (t.target_sets || 1); i++) addSetRow(exEl);
@@ -191,6 +260,7 @@
     try {
       ({ exercises } = await api('GET', '/api/exercises'));
       if (!exercises.length) return showError('No exercises in database');
+      setUpFilters();
       const params = new URLSearchParams(window.location.search);
       const fromTemplate = params.get('template');
       if (!fromTemplate) return addExercise();

@@ -67,7 +67,7 @@ function validateSet(set, trackingType, exerciseName) {
 
 router.get('/exercises', wrap(async (_req, res) => {
   const { rows } = await pool.query(
-    'SELECT id, name, primary_muscle, tracking_type FROM exercises ORDER BY name'
+    'SELECT id, name, primary_muscle, equipment, level, tracking_type FROM exercises ORDER BY name'
   );
   res.json({ exercises: rows });
 }));

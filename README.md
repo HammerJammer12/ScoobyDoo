@@ -61,7 +61,9 @@ docs/         Project plan (PLAN.md) and Excalidraw diagram
 | GET | `/api/me` | Current user (401 if logged out) |
 | GET | `/api/dashboard` | Own saved-workout, logged-set, and PR counts, latest 3 saved workouts, recent PRs (kg) and the user's `weightUnit` |
 | GET | `/api/workouts` | Signed-in user's saved workouts |
-| GET | `/api/workouts/:id` | Own workout with muscle metadata and recorded sets |
+| GET | `/api/workouts/:id` | Own workout with muscle metadata, recorded sets, `completedAt` and `effort` |
+| POST | `/api/workouts` | Save `{ name, exercises: [{ exerciseId, sets }] }`; optional `templateId` and `plannedFor` |
+| PUT | `/api/workouts/:id` | Edit own workout: same body, replacing its exercises and sets; optional `effort` (1–10 or null) |
 | GET | `/api/feed` | Latest 50 posts from self and accepted friends |
 | GET | `/api/posts/me` | Latest 50 posts authored by the signed-in user |
 | POST | `/api/posts` | Save `{ content, bodyPart }`; optional `workoutId` also supported |
@@ -135,6 +137,10 @@ date, the weekdays to train and how many weeks, or every week until stopped. The
 those weekdays and carry over week to week, so two days on Mon/Wed/Fri give A B A, then B A B. Schedules are stored
 as a rule in `plan_schedules` and expanded by `lib/schedule.js`, so ongoing ones need no end date. They show on the
 Planner with a dashed border and the same Start and Done links; the ‹ › buttons step between weeks or months.
+
+Saved workouts can be edited from their page (**Edit workout** opens `/workouts/create/?edit=ID`). Saving replaces the
+name, exercises and sets, and can change or clear the effort rating; when it was logged and the plan day and calendar
+date it came from stay the same, so calendar Done marks and insights keep their dates.
 
 ### Effort and insights
 

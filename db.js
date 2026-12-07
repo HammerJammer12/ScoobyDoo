@@ -347,7 +347,7 @@ const VISIBLE_POST = `(p.author_id = $1 OR EXISTS (
   AND ((f.user_id = $1 AND f.friend_id = p.author_id)
     OR (f.friend_id = $1 AND f.user_id = p.author_id))))`;
 
-async function getPosts(userId, { mine = false, id = null } = {}) {
+async function getPosts(userId, { mine = false, id = null, authorId = null } = {}) {
   const { rows } = await pool.query(`
     SELECT p.id::text AS id, p.author_id, p.content, p.created_at, p.body_part,
       u.username AS name, u.username AS handle,
@@ -365,7 +365,8 @@ async function getPosts(userId, { mine = false, id = null } = {}) {
     ) e ON true
     WHERE ${VISIBLE_POST} AND (NOT $2::boolean OR p.author_id = $1)
       AND ($3::integer IS NULL OR p.id = $3)
-    ORDER BY p.created_at DESC, p.id DESC LIMIT 50`, [userId, mine, id]);
+      AND ($4::integer IS NULL OR p.author_id = $4)
+    ORDER BY p.created_at DESC, p.id DESC LIMIT 50`, [userId, mine, id, authorId]);
   return rows;
 }
 

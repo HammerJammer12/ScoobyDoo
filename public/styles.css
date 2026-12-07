@@ -119,6 +119,16 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .social-layout, .home-heading { max-width: 44rem; margin-inline: auto; }
 .profile-view { max-width: 44rem; margin-inline: auto; }
 .profile-daily-lift { margin-bottom: 1.5rem; }
+.profile-stats { margin-bottom: 1.5rem; }
+.profile-totals { display: grid; grid-template-columns: repeat(4, 1fr); gap: .5rem; margin: 0; padding: 0 1.25rem; }
+.profile-totals div { border: 1.5px solid #242424; padding: .5rem .75rem; }
+.profile-totals dt { font-size: .75rem; color: #595959; }
+.profile-totals dd { margin: 0; font-size: 1.4rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.profile-heat { padding: 1rem 1.25rem 0; }
+.profile-heat:empty { display: none; }
+.author-link { padding: 0; border: 0; background: none; font: inherit; font-weight: 600; color: inherit; cursor: pointer; text-align: left; }
+.author-link:hover, .author-link:focus-visible { text-decoration: underline; }
+@media (max-width: 32rem) { .profile-totals { grid-template-columns: repeat(2, 1fr); } }
 .profile-daily-lift .feed-heading { padding-bottom: 1rem; }
 .profile-note { padding-inline: 1.25rem; font-size: .85rem; }
 .post-heading h3, #profile-username, #nav-user { overflow-wrap: anywhere; }

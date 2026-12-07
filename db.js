@@ -142,6 +142,20 @@ async function init() {
     );
     CREATE INDEX IF NOT EXISTS idx_workout_plans_user ON workout_plans(user_id);
 
+    -- A plan's days repeated on chosen weekdays (1 = Monday ... 7 = Sunday) from start_date,
+    -- rotating in template_ids order; end_date NULL means it repeats until stopped.
+    CREATE TABLE IF NOT EXISTS plan_schedules (
+      id SERIAL PRIMARY KEY,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      name TEXT NOT NULL CHECK (char_length(trim(name)) BETWEEN 1 AND 120),
+      template_ids INTEGER[] NOT NULL CHECK (cardinality(template_ids) BETWEEN 1 AND 14),
+      weekdays SMALLINT[] NOT NULL CHECK (cardinality(weekdays) BETWEEN 1 AND 7),
+      start_date DATE NOT NULL,
+      end_date DATE CHECK (end_date IS NULL OR end_date >= start_date),
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+    CREATE INDEX IF NOT EXISTS idx_plan_schedules_user ON plan_schedules(user_id);
+
     CREATE TABLE IF NOT EXISTS workout_exercises (
       id SERIAL PRIMARY KEY,
       workout_id INTEGER NOT NULL REFERENCES workouts(id) ON DELETE CASCADE,

@@ -24,13 +24,25 @@
     .exercises { margin: 6px 0 0; padding-left: 20px; }
     .exercises li { margin: 2px 0; }
     .rx { white-space: nowrap; font-variant-numeric: tabular-nums; color: #495057; }
+    .msg.ok { color: #2b8a3e; }
+    .schedule { margin-bottom: 12px; }
+    .schedule-list { list-style: none; margin: 0 0 8px; padding: 0; }
+    .schedule-list li { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 6px 0; }
+    .schedule-list li span { flex: 1 1 240px; }
+    .schedule-details summary { cursor: pointer; color: #1971c2; font-weight: 600; }
+    .schedule-form { display: grid; gap: 10px; justify-items: start; padding: 10px 0 4px; }
+    .schedule-form fieldset { border: 0; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 12px; }
+    .schedule-form legend { padding: 0; margin-bottom: 4px; }
+    .schedule-form .weekday { display: inline-flex; gap: 4px; align-items: center; min-height: 32px; }
+    .schedule-form input[type=date], .schedule-form select { font: inherit; padding: 4px 6px; }
+    .schedule-form .muted { margin: 0; }
   </style>
 </head>
 <body>
 <main>
   <p><a href="/">&larr; Home</a></p>
   <h1>My plans</h1>
-  <p class="muted">Start a day to log it as a workout. <a href="/plan/">Build a new plan</a></p>
+  <p class="muted">Start a day to log it as a workout, or put a plan on your calendar to repeat it each week. <a href="/plan/">Build a new plan</a></p>
   <p id="status" class="muted" role="status">Loading…</p>
   <div id="plans"></div>
 </main>

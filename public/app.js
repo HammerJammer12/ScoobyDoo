@@ -84,7 +84,8 @@
     $('nav-user').textContent = user.username;
     $('welcome').textContent = `Welcome, ${user.username}. Here’s your training at a glance.`;
     feedView.initialize(user);
-    showView('dashboard', false);
+    // /#planner opens the planner directly, e.g. from "See it on the Planner" on My plans
+    showView(location.hash === '#planner' ? 'planner' : 'dashboard', false);
   }
 
   function showLanding() {

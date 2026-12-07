@@ -84,6 +84,11 @@ docs/         Project plan (PLAN.md) and Excalidraw diagram
 | GET | `/api/templates/:id` | One of the user's templates (404 for anyone else's) |
 | GET | `/api/templates/completions?from=&to=` | Workouts saved from plan days in a date range (up to 62 days), for the planner's done marks |
 | DELETE | `/api/templates/:id` | Delete one of the user's templates |
+| GET | `/api/schedules` | Signed-in user's repeating plan schedules |
+| POST | `/api/schedules` | Repeat plan days: `{ name, templateIds, weekdays: [1-7], startDate, weeks: 1-52 or null }` |
+| PATCH | `/api/schedules/:id` | Stop a schedule after `{ endDate }` |
+| DELETE | `/api/schedules/:id` | Remove a schedule from the calendar |
+| GET | `/api/schedules/occurrences?from=&to=` | Dated plan days from all schedules in a range (up to 62 days) |
 | GET | `/api/effort/pending` | The latest workout from the last 48 hours still waiting for an effort rating, or null |
 | PUT | `/api/effort/:workoutId` | Rate a workout `{ "effort": 1-10 }`, or `{ "skip": true }` to stop being asked |
 | GET | `/api/insights?weeks=4&tz=America/New_York` | Insights from the user's recent workouts (`weeks`: 4, 8 or 12) |
@@ -126,6 +131,12 @@ Start link to `/workouts/create/?template=ID&date=YYYY-MM-DD`; saving sends `tem
 with the workout (stored as `workouts.template_id` and `planned_for`), and the calendar then shows that day
 as Done, linking to the workout. Workouts started from My plans have no `plannedFor` and count on the day they
 were completed. The planner opens the most recently saved plan that includes today.
+
+To repeat a plan, use **Put on calendar** on My plans (also linked after saving a plan in the builder). Pick a start
+date, the weekdays to train and how many weeks, or every week until stopped. The plan's days rotate in order across
+those weekdays and carry over week to week, so two days on Mon/Wed/Fri give A B A, then B A B. Schedules are stored
+as a rule in `plan_schedules` and expanded by `lib/schedule.js`, so ongoing ones need no end date. They show on the
+Planner with a dashed border and the same Start and Done links; the ‹ › buttons step between weeks or months.
 
 Saved workouts can be edited from their page (**Edit workout** opens `/workouts/create/?edit=ID`). Saving replaces the
 name, exercises and sets, and can change or clear the effort rating; when it was logged and the plan day and calendar

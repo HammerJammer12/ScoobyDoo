@@ -23,7 +23,8 @@
   let sessionVersion = 0;
   let feedLoaded = false;
 
-  function showView(view, focus = true) {
+  // profileName opens a friend's profile; without it the profile view shows your own
+  function showView(view, focus = true, profileName = null) {
     if (!currentUser) return;
     document.body.dataset.currentView = view;
     for (const name of ['dashboard', 'planner', 'community', 'profile']) {
@@ -44,12 +45,16 @@
       });
     }
     if (view === 'profile') {
-      $('profile-username').textContent = `@${currentUser.username}`;
-      const today = new Date();
-      $('profile-day').textContent = today.toLocaleDateString(undefined, { month: 'long', day: 'numeric' });
-      $('profile-day').dateTime = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
-      feedView.renderProfile();
-      dailyLiftView.load([$('profile-recommendation')]);
+      const name = profileName ?? currentUser.username;
+      const isMe = name.toLowerCase() === currentUser.username.toLowerCase();
+      document.querySelector('.profile-daily-lift').hidden = !isMe;
+      if (isMe) {
+        const today = new Date();
+        $('profile-day').textContent = today.toLocaleDateString(undefined, { month: 'long', day: 'numeric' });
+        $('profile-day').dateTime = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+        dailyLiftView.load([$('profile-recommendation')]);
+      }
+      feedView.renderProfile(name);
     }
     if (!wideNavigation.matches) setNavigation(false);
     if (focus) $(`${view}-title`).focus();
@@ -58,6 +63,8 @@
   document.querySelectorAll('[data-view]').forEach((button) => {
     button.addEventListener('click', () => showView(button.dataset.view));
   });
+  // Clicking a post's author opens their profile
+  window.addEventListener('open-profile', (e) => showView('profile', true, e.detail));
   const wideNavigation = window.matchMedia('(min-width: 513px)');
   function setNavigation(open) {
     document.body.classList.toggle('nav-open', open);

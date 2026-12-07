@@ -22,16 +22,6 @@
     .notes li { margin: 4px 0; }
     .notes .flag { font-weight: 600; }
 
-    .heat { display: grid; grid-auto-flow: column; grid-template-rows: repeat(7, 16px); gap: 3px; width: max-content; }
-    .heat-wrap { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; }
-    .heat-days { display: grid; grid-template-rows: repeat(7, 16px); gap: 3px; font-size: .7rem; color: #595959; }
-    .heat-days span { line-height: 16px; }
-    .cell { width: 16px; height: 16px; border-radius: 3px; background: #f1f1f1; }
-    .cell.future { background: transparent; }
-    .lv1 { background: #d4d4d4; } .lv2 { background: #a3a3a3; } .lv3 { background: #666; } .lv4 { background: #242424; }
-    .legend { display: flex; align-items: center; gap: 3px; font-size: .75rem; color: #595959; margin-top: 8px; }
-    .legend .cell { width: 12px; height: 12px; }
-
     .bars { display: grid; grid-template-columns: max-content 1fr max-content; grid-auto-flow: dense; gap: 8px 10px; align-items: center; }
     .bar-label { font-size: .9rem; }
     .bar-track { min-width: 0; grid-column: 2; }
@@ -51,7 +41,6 @@
     th:first-child, td:first-child { text-align: left; white-space: nowrap; }
     th { font-size: .8rem; color: #595959; font-weight: 600; }
 
-    .tip { position: fixed; z-index: 10; pointer-events: none; background: #242424; color: #fff; font-size: .8rem; padding: 6px 8px; border-radius: 4px; max-width: 220px; }
     @media (max-width: 40rem) {
       .tiles { grid-template-columns: repeat(2, 1fr); }
       .box { padding: 10px; }
@@ -82,11 +71,7 @@
     </section>
     <section class="box" aria-labelledby="heat-title">
       <h2 id="heat-title">Activity</h2>
-      <div class="heat-wrap">
-        <div class="heat-days" aria-hidden="true"><span>Mon</span><span></span><span>Wed</span><span></span><span>Fri</span><span></span><span>Sun</span></div>
-        <div class="heat" id="heat" role="img"></div>
-      </div>
-      <div class="legend" aria-hidden="true">Fewer sets <span class="cell"></span><span class="cell lv1"></span><span class="cell lv2"></span><span class="cell lv3"></span><span class="cell lv4"></span> More</div>
+      <div id="heat"></div>
     </section>
     <section class="box" aria-labelledby="groups-title">
       <h2 id="groups-title">Sets by muscle group</h2>
@@ -108,8 +93,8 @@
       </table>
     </section>
   </div>
-  <div class="tip" id="tip" hidden></div>
 </main>
+<script src="/heatmap.js"></script>
 <script src="insightsPage.js"></script>
 </body>
 </html>

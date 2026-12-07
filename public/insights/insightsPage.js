@@ -23,23 +23,7 @@
   const longDate = (s) => parse(s).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
   const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
-  // One shared tooltip, shown on hover or keyboard focus
-  function tip(target, text) {
-    const show = () => {
-      const box = $('tip');
-      box.textContent = text;
-      box.hidden = false;
-      const r = target.getBoundingClientRect();
-      const left = Math.min(r.left, window.innerWidth - box.offsetWidth - 8);
-      box.style.left = `${Math.max(8, left)}px`;
-      box.style.top = `${Math.max(8, r.top - box.offsetHeight - 6)}px`;
-    };
-    const hide = () => { $('tip').hidden = true; };
-    target.addEventListener('mouseenter', show);
-    target.addEventListener('focus', show);
-    target.addEventListener('mouseleave', hide);
-    target.addEventListener('blur', hide);
-  }
+  const { tip, heatMap } = window.activityCharts;
 
   function renderTiles({ totals, effort }) {
     const tiles = [
@@ -58,25 +42,6 @@
       const isFlag = [...flagged].some((label) => n.startsWith(label)) || /lighter day/.test(n);
       return el('li', {}, isFlag ? el('span', { className: 'flag', textContent: 'Heads up: ' }) : null, n);
     }));
-  }
-
-  // Calendar heat map: one column per week, Monday at the top; shade = sets that day
-  function renderHeat({ days, range }) {
-    const max = Math.max(0, ...days.map((d) => d.sets));
-    const level = (sets) => (sets === 0 || max === 0 ? 0 : Math.min(4, Math.ceil((4 * sets) / max)));
-    const cells = days.map((d) => {
-      const cell = el('div', { className: `cell${level(d.sets) ? ` lv${level(d.sets)}` : ''}` });
-      tip(cell, d.workouts
-        ? `${longDate(d.date)}: ${plural(d.workouts, 'workout')}, ${plural(d.sets, 'set')}`
-        : `${longDate(d.date)}: rest`);
-      return cell;
-    });
-    // Pad the current week so the grid stays aligned
-    while (cells.length % 7) cells.push(el('div', { className: 'cell future' }));
-    $('heat').replaceChildren(...cells);
-    const active = days.filter((d) => d.workouts).length;
-    $('heat').setAttribute('aria-label',
-      `${plural(active, 'active day')} out of ${days.length} since ${shortDate(range.from)}. Busiest day: ${max} sets.`);
   }
 
   function renderGroups({ groups, range }) {
@@ -140,7 +105,7 @@
       if (mine !== request) return;
       renderTiles(insights);
       renderNotes(insights);
-      renderHeat(insights);
+      heatMap($('heat'), insights);
       renderGroups(insights);
       renderEffort(insights);
       renderWeeks(insights);

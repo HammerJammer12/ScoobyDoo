@@ -20,9 +20,24 @@ function validate(body) {
   if (!Array.isArray(weekdays) || weekdays.length < 1 || new Set(weekdays).size !== weekdays.length ||
       !weekdays.every((d) => Number.isInteger(d) && d >= 1 && d <= 7)) return 'Choose at least one weekday.';
   if (!isDate(startDate)) return 'Choose a valid start date.';
-  if (weeks !== null && !(Number.isInteger(weeks) && weeks >= 1 && weeks <= 52)) return 'Repeat for 1 to 52 weeks, or until stopped.';
+  if (Object.hasOwn(body, 'endDate')) {
+    // Editing can keep an end date that isn't a whole number of weeks, e.g. after "Stop after today"
+    if (body.endDate !== null && !(isDate(body.endDate) && body.endDate >= startDate)) return 'The end date must be on or after the start date.';
+  } else if (weeks !== null && !(Number.isInteger(weeks) && weeks >= 1 && weeks <= 52)) {
+    return 'Repeat for 1 to 52 weeks, or until stopped.';
+  }
   return null;
 }
+
+// Every plan day must belong to the user; returns an error or null
+async function checkOwned(userId, templateIds) {
+  const unique = [...new Set(templateIds)];
+  const { rows } = await pool.query(
+    'SELECT id FROM workout_templates WHERE user_id = $1 AND id = ANY($2::int[])', [userId, unique]);
+  return rows.length === unique.length ? null : 'Choose plan days from your own plans.';
+}
+
+const endDateOf = (body) => (Object.hasOwn(body, 'endDate') ? body.endDate : endDateFor(body.startDate, body.weeks));
 
 router.get('/', async (req, res) => {
   const { rows } = await pool.query(
@@ -34,16 +49,31 @@ router.get('/', async (req, res) => {
 router.post('/', async (req, res) => {
   const error = validate(req.body);
   if (error) return res.status(400).json({ error });
-  const { name, templateIds, weekdays, startDate, weeks } = req.body;
-  const unique = [...new Set(templateIds)];
-  const { rows: owned } = await pool.query(
-    'SELECT id FROM workout_templates WHERE user_id = $1 AND id = ANY($2::int[])', [req.user.id, unique]);
-  if (owned.length !== unique.length) return res.status(400).json({ error: 'Choose plan days from your own plans.' });
+  const { name, templateIds, weekdays, startDate } = req.body;
+  const ownErr = await checkOwned(req.user.id, templateIds);
+  if (ownErr) return res.status(400).json({ error: ownErr });
   const { rows: [schedule] } = await pool.query(
     `INSERT INTO plan_schedules (user_id, name, template_ids, weekdays, start_date, end_date)
      VALUES ($1, $2, $3, $4, $5, $6) RETURNING ${columns}`,
-    [req.user.id, name.trim(), templateIds, [...weekdays].sort(), startDate, endDateFor(startDate, weeks)]);
+    [req.user.id, name.trim(), templateIds, [...weekdays].sort(), startDate, endDateOf(req.body)]);
   res.status(201).json({ schedule });
+});
+
+// Edit a schedule: same body as creating, or { ..., endDate: date | null } in place of weeks.
+// Skipped days stay skipped if the schedule still has a plan day on them.
+router.put('/:id', async (req, res) => {
+  if (!validId(req.params.id)) return res.status(400).json({ error: 'Invalid schedule id.' });
+  const error = validate(req.body);
+  if (error) return res.status(400).json({ error });
+  const { name, templateIds, weekdays, startDate } = req.body;
+  const ownErr = await checkOwned(req.user.id, templateIds);
+  if (ownErr) return res.status(400).json({ error: ownErr });
+  const { rows: [schedule] } = await pool.query(
+    `UPDATE plan_schedules SET name = $3, template_ids = $4, weekdays = $5, start_date = $6, end_date = $7
+      WHERE id = $1 AND user_id = $2 RETURNING ${columns}`,
+    [Number(req.params.id), req.user.id, name.trim(), templateIds, [...weekdays].sort(), startDate, endDateOf(req.body)]);
+  if (!schedule) return res.status(404).json({ error: 'Schedule not found.' });
+  res.json({ schedule });
 });
 
 // Stop a schedule: body { endDate } keeps the days up to and including endDate

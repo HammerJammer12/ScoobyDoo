@@ -71,6 +71,7 @@ router.delete('/:id', async (req, res) => {
 // Dated plan days from every schedule between two dates, for the planner calendar.
 // GET /api/schedules/occurrences?from=YYYY-MM-DD&to=YYYY-MM-DD (at most 62 days).
 // Plan days deleted since the schedule was made leave a rest day in their place.
+// Skipped days are included with skipped: true so they can be undone.
 router.get('/occurrences', async (req, res) => {
   const { from, to } = req.query;
   if (!isDate(from) || !isDate(to)) return res.status(400).json({ error: 'from and to must be dates (YYYY-MM-DD).' });
@@ -85,10 +86,38 @@ router.get('/occurrences', async (req, res) => {
     'SELECT id, name FROM workout_templates WHERE user_id = $1 AND id = ANY($2::int[])',
     [req.user.id, [...new Set(rows.flatMap((s) => s.templateIds))]]);
   const names = new Map(templates.map((t) => [t.id, t.name]));
+  const { rows: skips } = await pool.query(
+    `SELECT schedule_id, to_char(date, 'YYYY-MM-DD') AS date FROM schedule_skips
+      WHERE schedule_id = ANY($1::int[]) AND date BETWEEN $2::date AND $3::date`,
+    [rows.map((s) => s.id), from, to]);
+  const skipped = new Set(skips.map((k) => `${k.schedule_id}:${k.date}`));
   const result = rows.flatMap((s) => occurrences(s, from, to)
     .filter((o) => names.has(o.templateId))
-    .map((o) => ({ ...o, name: names.get(o.templateId), scheduleId: s.id, scheduleName: s.name })));
+    .map((o) => ({
+      ...o, name: names.get(o.templateId), scheduleId: s.id, scheduleName: s.name,
+      skipped: skipped.has(`${s.id}:${o.date}`),
+    })));
   res.json({ occurrences: result.sort((a, b) => a.date.localeCompare(b.date)) });
 });
+
+// Skip one day of a schedule, or undo the skip: PUT or DELETE /api/schedules/:id/skips/:date.
+// The date must be one the schedule puts a plan day on.
+async function setSkip(req, res, skip) {
+  if (!validId(req.params.id)) return res.status(400).json({ error: 'Invalid schedule id.' });
+  if (!isDate(req.params.date)) return res.status(400).json({ error: 'Choose a valid date.' });
+  const { rows: [schedule] } = await pool.query(
+    `SELECT ${columns} FROM plan_schedules WHERE id = $1 AND user_id = $2`, [Number(req.params.id), req.user.id]);
+  if (!schedule) return res.status(404).json({ error: 'Schedule not found.' });
+  if (!occurrences(schedule, req.params.date, req.params.date).length) {
+    return res.status(400).json({ error: 'That schedule has no plan day on that date.' });
+  }
+  await pool.query(skip
+    ? 'INSERT INTO schedule_skips (schedule_id, date) VALUES ($1, $2) ON CONFLICT DO NOTHING'
+    : 'DELETE FROM schedule_skips WHERE schedule_id = $1 AND date = $2',
+  [schedule.id, req.params.date]);
+  res.json({ ok: true, skipped: skip });
+}
+router.put('/:id/skips/:date', (req, res) => setSkip(req, res, true));
+router.delete('/:id/skips/:date', (req, res) => setSkip(req, res, false));
 
 module.exports = router;

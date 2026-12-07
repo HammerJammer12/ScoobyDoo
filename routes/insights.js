@@ -18,12 +18,8 @@ function validTimeZone(tz) {
   }
 }
 
-router.get('/', async (req, res) => {
-  const weeks = req.query.weeks === undefined ? 4 : Number(req.query.weeks);
-  if (!WEEK_OPTIONS.includes(weeks)) return res.status(400).json({ error: `weeks must be one of ${WEEK_OPTIONS.join(', ')}.` });
-  const tz = req.query.tz === undefined ? 'UTC' : req.query.tz;
-  if (!validTimeZone(tz)) return res.status(400).json({ error: 'Unknown time zone.' });
-
+// Builds insights for one user from their workouts in the last `weeks` whole weeks
+async function loadInsights(userId, { tz, weeks }) {
   // 'en-CA' formats as YYYY-MM-DD
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: tz }).format(new Date());
 
@@ -42,10 +38,19 @@ router.get('/', async (req, res) => {
        FROM workouts w
       WHERE w.user_id = $1 AND w.completed_at >= now() - make_interval(days => $3)
       ORDER BY w.completed_at, w.id`,
-    [req.user.id, tz, weeks * 7 + 7]
+    [userId, tz, weeks * 7 + 7]
   );
+  return buildInsights(rows, { today, weeks });
+}
 
-  res.json({ insights: buildInsights(rows, { today, weeks }) });
+router.get('/', async (req, res) => {
+  const weeks = req.query.weeks === undefined ? 4 : Number(req.query.weeks);
+  if (!WEEK_OPTIONS.includes(weeks)) return res.status(400).json({ error: `weeks must be one of ${WEEK_OPTIONS.join(', ')}.` });
+  const tz = req.query.tz === undefined ? 'UTC' : req.query.tz;
+  if (!validTimeZone(tz)) return res.status(400).json({ error: 'Unknown time zone.' });
+  res.json({ insights: await loadInsights(req.user.id, { tz, weeks }) });
 });
 
 module.exports = router;
+module.exports.loadInsights = loadInsights;
+module.exports.validTimeZone = validTimeZone;

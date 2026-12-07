@@ -126,6 +126,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .profile-totals dd { margin: 0; font-size: 1.4rem; font-weight: 700; font-variant-numeric: tabular-nums; }
 .profile-heat { padding: 1rem 1.25rem 0; }
 .profile-heat:empty { display: none; }
+#profile-groups { margin: .75rem 0 1rem; }
 .author-link { padding: 0; border: 0; background: none; font: inherit; font-weight: 600; color: inherit; cursor: pointer; text-align: left; }
 .author-link:hover, .author-link:focus-visible { text-decoration: underline; }
 @media (max-width: 32rem) { .profile-totals { grid-template-columns: repeat(2, 1fr); } }

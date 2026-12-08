@@ -264,6 +264,8 @@
       const { id } = editId
         ? await api('PUT', `/api/workouts/${editId}`, { ...workout, effort: $('w-effort').value ? Number($('w-effort').value) : null })
         : await api('POST', '/api/workouts', { ...workout, ...(templateId && { templateId, plannedFor }) });
+      clearDraft();
+      draftKey = null;
       window.location.href = `/workouts/${id}`;
     } catch (ex) {
       if (ex.status === 401) { window.location.href = '/'; return; }

@@ -142,6 +142,10 @@ Saved workouts can be edited from their page (**Edit workout** opens `/workouts/
 name, exercises and sets, and can change or clear the effort rating; when it was logged and the plan day and calendar
 date it came from stay the same, so calendar Done marks and insights keep their dates.
 
+The create page keeps unsaved work as a draft in the browser's localStorage, separately for each user and each page
+(a new workout, a plan day on a date, or an edit). Reopening the page restores it with a **Start over** (or **Discard
+changes**) button. A draft is removed once the workout saves, and ignored after 7 days.
+
 ### Effort and insights
 
 After a workout is saved, its page asks "How hard was this workout?" (1–10, or Skip). If that's ignored, the

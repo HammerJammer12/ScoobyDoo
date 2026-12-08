@@ -204,6 +204,45 @@
     draftTimer = setTimeout(saveDraft, 400);
   }
 
+  function readDraft() {
+    try {
+      const d = JSON.parse(localStorage.getItem(draftKey));
+      if (d && Array.isArray(d.exercises) && Date.now() - d.savedAt < DRAFT_DAYS * 864e5) return d;
+      localStorage.removeItem(draftKey);
+    } catch { /* bad JSON or storage blocked */ }
+    return null;
+  }
+
+  function clearDraft() {
+    clearTimeout(draftTimer);
+    draftTimer = null;
+    try { localStorage.removeItem(draftKey); } catch { /* storage blocked */ }
+  }
+
+  // Puts a saved draft back in the form, skipping exercises that no longer exist
+  function restoreDraft() {
+    const d = readDraft();
+    const known = new Set(exercises.map((e) => e.id));
+    const kept = (d?.exercises ?? []).filter((ex) => known.has(ex.exerciseId) && Array.isArray(ex.sets));
+    if (!kept.length) return;
+    $('w-name').value = d.name ?? '';
+    if (editId) $('w-effort').value = d.effort ?? '';
+    $('exercises').replaceChildren();
+    for (const ex of kept) fillExercise(ex.exerciseId, ex.sets);
+
+    const discard = document.createElement('button');
+    discard.type = 'button';
+    discard.textContent = editId ? 'Discard changes' : 'Start over';
+    discard.addEventListener('click', () => {
+      clearDraft();
+      draftKey = null; // keep the click from saving it again before the reload
+      window.location.reload();
+    });
+    const when = new Date(d.savedAt).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' });
+    $('status').replaceChildren(`Restored your unsaved ${editId ? 'changes' : 'workout'} from ${when}. `, discard);
+    $('status').hidden = false;
+  }
+
   $('add-exercise').addEventListener('click', addExercise);
   $('workout-form').addEventListener('input', queueDraft);
   $('workout-form').addEventListener('change', queueDraft);
@@ -245,7 +284,7 @@
         try {
           await loadWorkout(params.get('edit'));
           draftKey = draftFor(`edit:${editId}`);
-          return;
+          return restoreDraft();
         } catch (ex) {
           if (ex.status === 401) throw ex;
           $('save').disabled = true; // never fall back to saving it as a new workout
@@ -255,7 +294,10 @@
       const fromTemplate = params.get('template');
       if (/^\d{4}-\d{2}-\d{2}$/.test(params.get('date') || '')) plannedFor = params.get('date');
       draftKey = draftFor(fromTemplate ? `template:${fromTemplate}:${plannedFor ?? ''}` : 'new');
-      if (!fromTemplate) return addExercise();
+      if (!fromTemplate) {
+        addExercise();
+        return restoreDraft();
+      }
       try {
         await loadTemplate(fromTemplate);
       } catch (ex) {
@@ -263,6 +305,7 @@
         showError(`Could not load that plan day: ${ex.message}`);
         if (!$('exercises').children.length) addExercise();
       }
+      restoreDraft();
     } catch (ex) {
       if (ex.status === 401) window.location.href = '/';
       else showError(ex.message);

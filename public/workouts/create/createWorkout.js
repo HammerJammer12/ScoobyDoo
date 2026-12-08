@@ -184,7 +184,32 @@
     return out;
   }
 
+  // Unsaved work is kept in localStorage per user and per page (new, a plan day on a date, or an edit),
+  // so a refresh or a closed tab doesn't lose it
+  const DRAFT_DAYS = 7;
+  let draftKey = null;
+  let draftTimer = null;
+
+  function saveDraft() {
+    clearTimeout(draftTimer);
+    draftTimer = null;
+    if (!draftKey) return;
+    const draft = { savedAt: Date.now(), name: $('w-name').value, effort: $('w-effort').value, exercises: collect() };
+    try { localStorage.setItem(draftKey, JSON.stringify(draft)); } catch { /* storage full or blocked */ }
+  }
+
+  function queueDraft() {
+    if (!draftKey) return;
+    clearTimeout(draftTimer);
+    draftTimer = setTimeout(saveDraft, 400);
+  }
+
   $('add-exercise').addEventListener('click', addExercise);
+  $('workout-form').addEventListener('input', queueDraft);
+  $('workout-form').addEventListener('change', queueDraft);
+  // Adding or removing exercises and sets; runs after the button's own handler
+  $('workout-form').addEventListener('click', (e) => { if (e.target.closest('button[type="button"]')) queueDraft(); });
+  window.addEventListener('pagehide', () => { if (draftTimer) saveDraft(); });
 
   $('workout-form').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -211,12 +236,16 @@
 
   (async () => {
     try {
-      ({ exercises } = await api('GET', '/api/exercises'));
+      const [{ user }, list] = await Promise.all([api('GET', '/api/me'), api('GET', '/api/exercises')]);
+      ({ exercises } = list);
       if (!exercises.length) return showError('No exercises in database');
       const params = new URLSearchParams(window.location.search);
+      const draftFor = (page) => `liftlog-draft:${user.username.toLowerCase()}:${page}`;
       if (/^\d+$/.test(params.get('edit') || '')) {
         try {
-          return await loadWorkout(params.get('edit'));
+          await loadWorkout(params.get('edit'));
+          draftKey = draftFor(`edit:${editId}`);
+          return;
         } catch (ex) {
           if (ex.status === 401) throw ex;
           $('save').disabled = true; // never fall back to saving it as a new workout
@@ -224,8 +253,9 @@
         }
       }
       const fromTemplate = params.get('template');
-      if (!fromTemplate) return addExercise();
       if (/^\d{4}-\d{2}-\d{2}$/.test(params.get('date') || '')) plannedFor = params.get('date');
+      draftKey = draftFor(fromTemplate ? `template:${fromTemplate}:${plannedFor ?? ''}` : 'new');
+      if (!fromTemplate) return addExercise();
       try {
         await loadTemplate(fromTemplate);
       } catch (ex) {

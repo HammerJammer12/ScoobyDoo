@@ -137,6 +137,9 @@ date, the weekdays to train and how many weeks, or every week until stopped. The
 those weekdays and carry over week to week, so two days on Mon/Wed/Fri give A B A, then B A B. Schedules are stored
 as a rule in `plan_schedules` and expanded by `lib/schedule.js`, so ongoing ones need no end date. They show on the
 Planner with a dashed border and the same Start and Done links; the ‹ › buttons step between weeks or months.
+Schedules can be edited from My plans (**Edit** changes the start date, weekdays and length with `PUT /api/schedules/:id`),
+and a single day can be skipped from the Planner (`PUT` or `DELETE /api/schedules/:id/skips/:date`). A skipped day is
+stored in `schedule_skips`, shows crossed out with **Undo skip**, and doesn't shift the rotation of the days after it.
 
 Saved workouts can be edited from their page (**Edit workout** opens `/workouts/create/?edit=ID`). Saving replaces the
 name, exercises and sets, and can change or clear the effort rating; when it was logged and the plan day and calendar

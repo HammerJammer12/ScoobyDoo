@@ -79,13 +79,21 @@
         stop.addEventListener('click', () => change(stop, 'PATCH', s, { endDate: today }));
         actions.push(stop);
       }
+      const edit = el('button', { type: 'button', textContent: 'Edit', ariaExpanded: 'false' });
+      actions.push(edit);
       const del = el('button', { type: 'button', textContent: 'Remove from calendar' });
       del.addEventListener('click', () => {
         if (!del.classList.contains('danger')) { del.classList.add('danger'); del.textContent = 'Confirm remove'; return; }
         change(del, 'DELETE', s, {});
       });
       actions.push(del);
-      return el('li', {}, el('span', { textContent: describe(s) }), ...actions);
+      const li = el('li', {}, el('span', { textContent: describe(s) }), ...actions);
+      edit.addEventListener('click', () => {
+        const open = li.querySelector('.schedule-form');
+        if (open) open.remove(); else li.append(scheduleForm(plan, days, s));
+        edit.setAttribute('aria-expanded', String(!open));
+      });
+      return li;
     });
     return el('div', { className: 'schedule' },
       items.length ? el('ul', { className: 'schedule-list' }, ...items) : null,
@@ -103,14 +111,27 @@
     }
   }
 
-  function renderScheduleForm(plan, days, first) {
-    const start = el('input', { type: 'date', required: true, value: localDate(new Date()) });
-    const defaults = DEFAULT_WEEKDAYS[days.length] || DEFAULT_WEEKDAYS[3];
+  // How long an existing schedule runs, as a REPEATS value: weeks, '' for ongoing, or 'keep' for an
+  // end date that isn't a whole number of weeks (e.g. after "Stop after today")
+  function repeatOf(s) {
+    if (!s.endDate) return '';
+    const days = Math.round((parseDate(s.endDate) - parseDate(s.startDate)) / 86400000) + 1;
+    return days % 7 === 0 && days / 7 <= 52 ? days / 7 : 'keep';
+  }
+
+  // Form for a new schedule, or for editing `existing`
+  function scheduleForm(plan, days, existing = null) {
+    const start = el('input', { type: 'date', required: true, value: existing ? existing.startDate : localDate(new Date()) });
+    const defaults = existing ? existing.weekdays : DEFAULT_WEEKDAYS[days.length] || DEFAULT_WEEKDAYS[3];
     const boxes = WEEKDAYS.map((label, i) => el('input', { type: 'checkbox', value: i + 1, checked: defaults.includes(i + 1) }));
-    const repeat = el('select', {}, ...REPEATS.map(([value, text]) => el('option', { value, textContent: text, selected: value === 4 })));
+    const current = existing ? repeatOf(existing) : 4;
+    const options = [...REPEATS];
+    if (typeof current === 'number' && !options.some(([v]) => v === current)) options.unshift([current, `${current} weeks`]);
+    if (current === 'keep') options.unshift(['keep', `Until ${shortDate(existing.endDate)}`]);
+    const repeat = el('select', {}, ...options.map(([value, text]) => el('option', { value, textContent: text, selected: value === current })));
     const hint = el('p', { className: 'muted' });
     const msg = el('p', { className: 'msg', role: 'status' });
-    const submit = el('button', { type: 'submit', className: 'button primary', textContent: 'Put on calendar' });
+    const submit = el('button', { type: 'submit', className: 'button primary', textContent: existing ? 'Save changes' : 'Put on calendar' });
     const weekdays = () => boxes.filter((b) => b.checked).map((b) => Number(b.value));
     const update = () => { hint.textContent = preview(days, weekdays(), start.value); };
 
@@ -127,11 +148,12 @@
       msg.className = 'msg';
       if (!weekdays().length) { msg.textContent = 'Choose at least one weekday.'; msg.className = 'msg error'; return; }
       submit.disabled = true;
+      const body = { name: existing ? existing.name : plan, templateIds: days.map((d) => d.id), weekdays: weekdays(), startDate: start.value };
+      if (repeat.value === 'keep') body.endDate = existing.endDate;
+      else body.weeks = repeat.value ? Number(repeat.value) : null;
       try {
-        await api('POST', '/api/schedules', {
-          name: plan, templateIds: days.map((d) => d.id), weekdays: weekdays(), startDate: start.value,
-          weeks: repeat.value ? Number(repeat.value) : null,
-        });
+        if (existing) await api('PUT', `/api/schedules/${encodeURIComponent(existing.id)}`, body);
+        else await api('POST', '/api/schedules', body);
         await load(plan);
       } catch (ex) {
         msg.textContent = ex.message;
@@ -140,10 +162,13 @@
       }
     });
     update();
+    return form;
+  }
 
+  function renderScheduleForm(plan, days, first) {
     const wanted = new URLSearchParams(location.search).get('schedule');
     return el('details', { className: 'schedule-details', open: first && wanted === plan },
-      el('summary', { textContent: first ? 'Put on calendar' : 'Add another schedule' }), form);
+      el('summary', { textContent: first ? 'Put on calendar' : 'Add another schedule' }), scheduleForm(plan, days));
   }
 
   function renderDay(t) {

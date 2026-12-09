@@ -102,7 +102,16 @@ window.createPlannerView = (api) => {
         const repeat = document.createElement('a'); repeat.className = 'planner-repeat'; repeat.href = `/my-plans/?schedule=${encodeURIComponent(o.scheduleName)}`;
         repeat.textContent = '↻'; repeat.title = `Repeats from ${o.scheduleName}. Change it on My plans.`;
         repeat.setAttribute('aria-label', `${o.name} repeats from ${o.scheduleName}; change it on My plans`);
-        item.append(dot, name, startOrDone(item, dot, o.templateId, o.name, date, label), repeat); list.append(item);
+        const done = completionFor(o.templateId, o.date);
+        if (o.skipped && !done) {
+          item.classList.add('is-skipped'); dot.textContent = '–';
+          item.append(dot, name, skipButton(o, false, label), repeat);
+        } else {
+          item.append(dot, name, startOrDone(item, dot, o.templateId, o.name, date, label));
+          if (!done) item.append(skipButton(o, true, label));
+          item.append(repeat);
+        }
+        list.append(item);
       }
       const add = document.createElement('button'); add.type = 'button'; add.className = 'planner-day-add'; add.textContent = '+'; add.setAttribute('aria-label', `Add workout to ${label}`); add.addEventListener('click', () => openAdd(index));
       cell.append(heading, list, add); calendar.append(cell);
@@ -114,6 +123,25 @@ window.createPlannerView = (api) => {
       }
     }
     if (loaded) refreshCompletions();
+  }
+  // Skip one day of a repeating schedule (or undo it); the rest of the schedule is unchanged
+  function skipButton(o, skip, label) {
+    const button = document.createElement('button'); button.type = 'button'; button.className = 'planner-skip';
+    button.textContent = skip ? 'Skip' : 'Undo skip';
+    button.setAttribute('aria-label', `${skip ? 'Skip' : 'Undo skipping'} ${o.name} on ${label}`);
+    button.addEventListener('click', async () => {
+      button.disabled = true;
+      try {
+        await api(skip ? 'PUT' : 'DELETE', `/api/schedules/${encodeURIComponent(o.scheduleId)}/skips/${o.date}`, {});
+        o.skipped = skip;
+        render();
+        $('planner-status').textContent = skip ? `Skipped ${o.name} on ${label}.` : `${o.name} is back on ${label}.`;
+      } catch (err) {
+        button.disabled = false;
+        $('planner-status').textContent = `Could not update ${o.name}: ${err.message}`;
+      }
+    });
+    return button;
   }
   // Plan days start a workout pre-filled for this date; once saved, the day shows as done
   function startOrDone(item, dot, templateId, name, date, label) {

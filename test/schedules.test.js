@@ -86,6 +86,46 @@ test('plan schedules repeat plan days on chosen weekdays', { skip: !databaseUrl 
       assert.equal((await alice('GET', '/api/schedules/occurrences?from=2026-01-01&to=2026-12-31')).status, 400);
     });
 
+    await t.test('a single day can be skipped and the skip undone', async () => {
+      const { body: { schedule: s } } = await alice('POST', '/api/schedules', schedule({ startDate: '2027-03-01', weeks: 1 }));
+      const week = async () => (await alice('GET', '/api/schedules/occurrences?from=2027-03-01&to=2027-03-07')).body.occurrences
+        .map((o) => `${o.date} ${o.name}${o.skipped ? ' skipped' : ''}`);
+      assert.equal((await alice('PUT', `/api/schedules/${s.id}/skips/2027-03-03`, {})).status, 200);
+      // The rotation carries on: Friday is still day A
+      assert.deepEqual(await week(), ['2027-03-01 Split - A', '2027-03-03 Split - B skipped', '2027-03-05 Split - A']);
+      assert.equal((await alice('PUT', `/api/schedules/${s.id}/skips/2027-03-03`, {})).status, 200); // skipping twice is fine
+      assert.equal((await alice('PUT', `/api/schedules/${s.id}/skips/2027-03-02`, {})).status, 400); // a Tuesday
+      assert.equal((await alice('PUT', `/api/schedules/${s.id}/skips/2027-02-30`, {})).status, 400);
+      assert.equal((await bob('PUT', `/api/schedules/${s.id}/skips/2027-03-05`, {})).status, 404);
+      assert.equal((await alice('DELETE', `/api/schedules/${s.id}/skips/2027-03-03`, {})).status, 200);
+      assert.deepEqual(await week(), ['2027-03-01 Split - A', '2027-03-03 Split - B', '2027-03-05 Split - A']);
+      await alice('DELETE', `/api/schedules/${s.id}`, {});
+    });
+
+    await t.test('a schedule can be edited, keeping a custom end date if asked', async () => {
+      const { body: { schedule: s } } = await alice('POST', '/api/schedules', schedule({ startDate: '2027-04-05', weeks: 1 }));
+      const edited = await alice('PUT', `/api/schedules/${s.id}`,
+        schedule({ name: 'Split v2', templateIds: [b, a], weekdays: [2, 4], startDate: '2027-04-06', weeks: 2 }));
+      assert.equal(edited.status, 200);
+      assert.equal(edited.body.schedule.name, 'Split v2');
+      assert.equal(edited.body.schedule.endDate, '2027-04-19');
+      const { body } = await alice('GET', '/api/schedules/occurrences?from=2027-04-05&to=2027-04-11');
+      assert.deepEqual(body.occurrences.map((o) => `${o.date} ${o.name}`), ['2027-04-06 Split - B', '2027-04-08 Split - A']);
+
+      const kept = await alice('PUT', `/api/schedules/${s.id}`, { ...schedule({ startDate: '2027-04-06' }), weeks: undefined, endDate: '2027-04-10' });
+      assert.equal(kept.body.schedule.endDate, '2027-04-10');
+      const ongoing = await alice('PUT', `/api/schedules/${s.id}`, { ...schedule({ startDate: '2027-04-06' }), endDate: null });
+      assert.equal(ongoing.body.schedule.endDate, null);
+
+      assert.equal((await alice('PUT', `/api/schedules/${s.id}`, { ...schedule(), endDate: '2026-11-01' })).status, 400);
+      assert.equal((await alice('PUT', `/api/schedules/${s.id}`, schedule({ weekdays: [] }))).status, 400);
+      assert.equal((await bob('PUT', `/api/schedules/${s.id}`, schedule())).status, 400); // not bob's plan days
+      const { rows: [bobTemplate] } = await db.pool.query(
+        "INSERT INTO workout_templates (user_id, name) SELECT id, 'Bob day' FROM users WHERE username = 'bob_schedule' RETURNING id");
+      assert.equal((await bob('PUT', `/api/schedules/${s.id}`, schedule({ templateIds: [bobTemplate.id] }))).status, 404);
+      await alice('DELETE', `/api/schedules/${s.id}`, {});
+    });
+
     await t.test('deleting a plan day leaves a rest day, and schedules can be deleted', async () => {
       await alice('DELETE', `/api/templates/${b}`, {});
       const { body } = await alice('GET', '/api/schedules/occurrences?from=2026-11-30&to=2026-12-06');

@@ -156,6 +156,13 @@ async function init() {
     );
     CREATE INDEX IF NOT EXISTS idx_plan_schedules_user ON plan_schedules(user_id);
 
+    -- Single days skipped from a repeating schedule; the rotation carries on as if they ran
+    CREATE TABLE IF NOT EXISTS schedule_skips (
+      schedule_id INTEGER NOT NULL REFERENCES plan_schedules(id) ON DELETE CASCADE,
+      date DATE NOT NULL,
+      PRIMARY KEY (schedule_id, date)
+    );
+
     CREATE TABLE IF NOT EXISTS workout_exercises (
       id SERIAL PRIMARY KEY,
       workout_id INTEGER NOT NULL REFERENCES workouts(id) ON DELETE CASCADE,

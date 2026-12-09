@@ -166,16 +166,22 @@ The insights page at `/insights/` uses `GET /api/insights`. The analysis lives i
 - `days`: workouts and sets for every day, used by the activity heat map
 - `notes`: short plain-language takeaways shown at the top of the page
 
+Profiles show the same activity to friends. Clicking a post's author opens their profile, which loads
+`GET /api/profiles/:username?tz=...`: totals, the 12-week heat map, sets per muscle group, and their posts. Only the
+user and accepted friends can load it; anyone else gets the same 404 as an unknown username. Effort ratings, fatigue
+warnings and takeaways stay on the owner's Insights page. The heat map and its tooltip live in `public/heatmap.js`,
+shared by both pages.
+
 All workout/post endpoints require a session. Workouts are scoped to their owner;
 workout tags are checked on the server before saving. Feed queries include only
-the user and accepted friends (either friendship direction). The profile query
-always uses the session user, never a supplied author ID.
+the user and accepted friends (either friendship direction). Profile lookups
+apply the same friendship check before returning stats or posts.
 
 For now, all accounts are automatically friends. Startup accepts existing
 requests and connects any missing user pairs. A PostgreSQL trigger connects each
 new account to all existing accounts, including accounts created by seed scripts.
-Everyone's posts therefore appear in the shared feed and can be liked; profiles
-still show only the signed-in user's posts, and workout ownership checks remain.
+Everyone's posts therefore appear in the shared feed and can be liked, and every
+profile can be opened; workout ownership checks remain.
 The temporary behavior is isolated in `db.js` under `auto_friend_new_user` and
 the accompanying startup backfill for later replacement with friend requests.
 

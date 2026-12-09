@@ -9,6 +9,8 @@ window.createFeedView = (api) => {
   const profilePosts = $('profile-posts');
   const profileEmpty = $('profile-empty');
   const profileStatus = $('profile-status');
+  const statsStatus = $('profile-stats-status');
+  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
   const bodyPartPicker = $('post-body-part');
   const tagOptions = $('post-tag-options');
   const tagPreview = $('post-tag-preview');
@@ -17,6 +19,7 @@ window.createFeedView = (api) => {
   let user = null;
   let version = 0;
   let profileVersion = 0;
+  let shownProfile = null; // username on the profile view, so a refresh keeps showing it
   let saving = false;
 
   function updateLike(button, post) {
@@ -36,7 +39,15 @@ window.createFeedView = (api) => {
     const heading = document.createElement('div');
     heading.className = 'post-heading';
     const author = document.createElement('h3');
-    author.textContent = post.name;
+    const authorLink = document.createElement('button');
+    authorLink.type = 'button';
+    authorLink.className = 'author-link';
+    authorLink.textContent = post.name;
+    authorLink.setAttribute('aria-label', `View ${post.name}'s profile`);
+    authorLink.addEventListener('click', () => {
+      window.dispatchEvent(new CustomEvent('open-profile', { detail: post.handle }));
+    });
+    author.append(authorLink);
     const handle = document.createElement('span');
     handle.className = 'muted';
     handle.textContent = `@${post.handle}`;
@@ -89,6 +100,7 @@ window.createFeedView = (api) => {
     version += 1;
     profileVersion += 1;
     user = null;
+    shownProfile = null;
     saving = false;
     submit.disabled = false;
     submit.textContent = 'Post';
@@ -104,7 +116,14 @@ window.createFeedView = (api) => {
     profilePosts.replaceChildren();
     profileEmpty.hidden = true;
     profileStatus.textContent = '';
+    clearStats();
     status.textContent = '';
+  }
+
+  function clearStats() {
+    statsStatus.textContent = '';
+    for (const id of ['profile-totals', 'profile-heat']) $(id).replaceChildren();
+    $('profile-groups').textContent = '';
   }
 
   function initialize(currentUser) {
@@ -143,21 +162,61 @@ window.createFeedView = (api) => {
     return slots;
   }
 
-  async function renderProfile() {
+  // Headings and buttons differ between your own profile and a friend's
+  function labelProfile(isMe, username) {
+    $('profile-title').textContent = isMe ? 'My profile' : `${username}'s profile`;
+    $('profile-username').textContent = `@${username}`;
+    $('profile-posts-title').textContent = isMe ? 'Your posts' : 'Posts';
+    $('profile-posts-note').textContent = isMe ? 'Your workout updates.' : `Workout updates from ${username}.`;
+    profileEmpty.textContent = isMe ? 'No posts yet. Share your first workout update.' : 'No posts yet.';
+    $('create-post-profile').hidden = !isMe;
+    $('profile-insights').hidden = !isMe;
+  }
+
+  function renderStats({ totals, days, range, groups }) {
+    const tiles = [['Workouts', totals.workouts], ['Sets', totals.sets], ['Active days', totals.activeDays], ['Leg days', totals.legDays]];
+    $('profile-totals').replaceChildren(...tiles.map(([label, value]) => {
+      const tile = document.createElement('div');
+      const dt = document.createElement('dt');
+      dt.textContent = label;
+      const dd = document.createElement('dd');
+      dd.textContent = value;
+      tile.append(dt, dd);
+      return tile;
+    }));
+    window.activityCharts.heatMap($('profile-heat'), { days, range });
+    const top = groups.filter((g) => g.sets > 0).sort((a, b) => b.sets - a.sets).slice(0, 3);
+    $('profile-groups').textContent = top.length
+      ? `Most trained: ${top.map((g) => `${g.label} (${g.sets} sets)`).join(', ')}.`
+      : 'No workouts logged in the last 12 weeks.';
+  }
+
+  // Shows a profile: yours by default, or a friend's by username
+  async function renderProfile(username = user?.username) {
     if (!user) return;
     const request = ++profileVersion;
     const currentVersion = version;
-    profileStatus.textContent = 'Loading your posts…';
+    shownProfile = username;
+    const isMe = username.toLowerCase() === user.username.toLowerCase();
+    labelProfile(isMe, username);
+    clearStats();
+    profilePosts.replaceChildren();
     profileEmpty.hidden = true;
+    statsStatus.textContent = 'Loading activity…';
+    profileStatus.textContent = 'Loading posts…';
     try {
-      const { posts } = await api('GET', '/api/posts/me');
+      const { profile, stats, posts } = await api('GET', `/api/profiles/${encodeURIComponent(username)}?tz=${encodeURIComponent(tz)}`);
       if (request !== profileVersion || currentVersion !== version) return;
+      labelProfile(profile.isMe, profile.username);
+      renderStats(stats);
+      statsStatus.textContent = '';
       profilePosts.replaceChildren(...posts.map(renderPost));
       profileEmpty.hidden = posts.length > 0;
       profileStatus.textContent = '';
     } catch (err) {
       if (request !== profileVersion || currentVersion !== version) return;
-      profileStatus.textContent = `Could not load your posts: ${err.message}`;
+      statsStatus.textContent = '';
+      profileStatus.textContent = `Could not load ${isMe ? 'your' : 'this'} profile: ${err.message}`;
     }
   }
 
@@ -214,7 +273,7 @@ window.createFeedView = (api) => {
       const { post } = await api('POST', '/api/posts', { content: text, bodyPart: bodyPartPicker.value || null });
       if (currentVersion !== version) return;
       feed.prepend(renderPost(post));
-      renderProfile();
+      renderProfile(shownProfile ?? undefined);
       dialog.close();
       form.reset();
       bodyPartPicker.value = '';

@@ -186,6 +186,16 @@
         <h1 id="profile-title" tabindex="-1">My profile</h1>
         <p id="profile-username" class="muted"></p>
       </div>
+      <section class="feed-column profile-stats" aria-labelledby="profile-stats-title">
+        <div class="feed-heading">
+          <h2 id="profile-stats-title">Last 12 weeks</h2>
+          <a id="profile-insights" href="/insights/">Full insights</a>
+        </div>
+        <p id="profile-stats-status" class="profile-note muted" role="status"></p>
+        <dl id="profile-totals" class="profile-totals"></dl>
+        <div id="profile-heat" class="profile-heat"></div>
+        <p id="profile-groups" class="profile-note muted"></p>
+      </section>
       <section class="feed-column profile-daily-lift" aria-labelledby="daily-lift-title">
         <div class="feed-heading">
           <h2 id="daily-lift-title">Recommended lift of the day</h2>
@@ -198,7 +208,7 @@
           <h2 id="profile-posts-title">Your posts</h2>
           <button id="create-post-profile" class="primary" type="button">Create post</button>
         </div>
-        <p class="profile-note muted">Your workout updates.</p>
+        <p id="profile-posts-note" class="profile-note muted">Your workout updates.</p>
         <p id="profile-empty" class="profile-note muted">No posts yet. Share your first workout update.</p>
         <p id="profile-status" class="profile-note muted" role="status"></p>
         <div id="profile-posts"></div>
@@ -252,6 +262,7 @@
 
   <script src="/lift-tags.js"></script>
   <script src="/workouts.js"></script>
+  <script src="/heatmap.js"></script>
   <script src="/feed.js"></script>
   <script src="/units.js"></script>
   <script src="/effort.js"></script>

@@ -109,9 +109,13 @@ window.createDashboardView = (api) => {
         badge.textContent = 'PR';
         const text = document.createElement('span');
         // max_reps is a count; every other record type is stored in kg and shown in the user's unit
-        const amount = record.record_type === 'max_reps'
-          ? `${record.value} reps`
-          : Units.formatWeight(record.value, weightUnit) + (record.record_type === 'max_set_volume' ? ' total' : '');
+        const weight = () => Units.formatWeight(record.value, weightUnit);
+        const amount = {
+          max_weight: () => `heaviest ${weight()}`,
+          max_est_1rm: () => `est. 1RM ${weight()}`,
+          max_set_volume: () => `best set ${weight()} total`,
+          max_reps: () => `${record.value} reps`,
+        }[record.record_type]?.() ?? weight();
         text.textContent = `${record.exercise_name}: ${amount}`;
         item.append(badge, text);
         $('dashboard-achievements').appendChild(item);

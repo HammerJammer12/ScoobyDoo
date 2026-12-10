@@ -1,4 +1,5 @@
 const { Pool, types } = require('pg');
+const { backfillRecords } = require('./lib/records');
 
 // pg returns NUMERIC (OID 1700) as strings to avoid precision loss; our weights are 3-decimal kg, safe as JS numbers
 types.setTypeParser(1700, parseFloat);
@@ -251,6 +252,7 @@ async function init() {
          OR (f.user_id = b.id AND f.friend_id = a.id)
     ) ON CONFLICT (user_id, friend_id) DO UPDATE SET status = 'accepted';
   `);
+  await backfillRecords(pool);
 }
 //remove this insert once we got the api hooked up
 

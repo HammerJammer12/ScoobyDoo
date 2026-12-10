@@ -1,4 +1,5 @@
 const { Pool, types } = require('pg');
+const { backfillRecords } = require('./lib/records');
 
 // pg returns NUMERIC (OID 1700) as strings to avoid precision loss; our weights are 3-decimal kg, safe as JS numbers
 types.setTypeParser(1700, parseFloat);
@@ -251,6 +252,7 @@ async function init() {
          OR (f.user_id = b.id AND f.friend_id = a.id)
     ) ON CONFLICT (user_id, friend_id) DO UPDATE SET status = 'accepted';
   `);
+  await backfillRecords(pool);
 }
 //remove this insert once we got the api hooked up
 
@@ -305,7 +307,9 @@ async function getWorkout(userId, id) {
   const { rows } = await pool.query(
     `SELECT we.id AS workout_exercise_id,
             e.id AS exercise_id, e.name, e.primary_muscle, e.tracking_type,
-            ws.set_number, ws.weight_kgs, ws.reps, ws.duration_secs, ws.distance_meters
+            ws.set_number, ws.weight_kgs, ws.reps, ws.duration_secs, ws.distance_meters,
+            (SELECT array_agg(pr.record_type ORDER BY pr.record_type) FROM personal_records pr
+              WHERE pr.set_id = ws.id) AS records
        FROM workout_exercises we
        JOIN exercises e ON e.id = we.exercise_id
        LEFT JOIN workout_sets ws ON ws.workout_exercise_id = we.id
@@ -335,6 +339,7 @@ async function getWorkout(userId, id) {
       if (r.reps != null) set.reps = r.reps;
       if (r.duration_secs != null) set.durationSecs = r.duration_secs;
       if (r.distance_meters != null) set.distanceMeters = r.distance_meters;
+      if (r.records) set.records = r.records; // personal records this set achieved
       ex.sets.push(set);
     }
   }

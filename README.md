@@ -61,7 +61,7 @@ docs/         Project plan (PLAN.md) and Excalidraw diagram
 | GET | `/api/me` | Current user (401 if logged out) |
 | GET | `/api/dashboard` | Own saved-workout, logged-set, and PR counts, latest 3 saved workouts, recent PRs (kg) and the user's `weightUnit` |
 | GET | `/api/workouts` | Signed-in user's saved workouts |
-| GET | `/api/workouts/:id` | Own workout with muscle metadata, recorded sets, `completedAt` and `effort` |
+| GET | `/api/workouts/:id` | Own workout with muscle metadata, recorded sets (each with any `records` it set), `completedAt` and `effort` |
 | POST | `/api/workouts` | Save `{ name, exercises: [{ exerciseId, sets }] }`; optional `templateId` and `plannedFor` |
 | PUT | `/api/workouts/:id` | Edit own workout: same body, replacing its exercises and sets; optional `effort` (1–10 or null) |
 | GET | `/api/feed` | Latest 50 posts from self and accepted friends |
@@ -148,6 +148,17 @@ date it came from stay the same, so calendar Done marks and insights keep their 
 The create page keeps unsaved work as a draft in the browser's localStorage, separately for each user and each page
 (a new workout, a plan day on a date, or an edit). Reopening the page restores it with a **Start over** (or **Discard
 changes**) button. A draft is removed once the workout saves, and ignored after 7 days.
+
+### Personal records
+
+Records are worked out from logged sets by `lib/records.js`, never entered by hand. A workout sets a record when its
+best set for an exercise beats the best of every workout saved before it; the first time an exercise is logged is a
+baseline. Weight and reps exercises track heaviest weight, estimated 1RM (weight × (1 + reps / 30), for 1–12 reps)
+and best single-set volume; reps-only exercises track most reps. Timed and distance exercises have none yet.
+
+Saving or editing a workout rebuilds that user's records for the exercises involved, so an edit that lowers a weight
+removes the record it had set. On startup, a database with logged sets but no records is filled in once. The
+dashboard shows the count and the latest three; the workout page puts a PR badge on each record-setting set.
 
 ### Effort and insights
 

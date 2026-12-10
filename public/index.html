@@ -24,6 +24,7 @@
       <span id="nav-user"></span>
       <a href="/plan/">Build a plan</a>
       <a href="/my-plans/">My plans</a>
+      <a href="/insights/">Insights</a>
       <a href="/settings/">Settings</a>
       <button id="logout-btn" class="link-btn" type="button">Log out</button>
     </nav>
@@ -128,7 +129,7 @@
         <label>View<select id="planner-type"><option value="weekly">7-day week</option><option value="monthly">Full month</option></select></label>
         <label>Starting date<input id="planner-date" type="date" min="1900-01-01" max="2200-12-31"></label>
       </div>
-      <div class="section-heading planner-period"><h2 id="planner-period"></h2><span id="planner-dirty" class="muted"></span></div>
+      <div class="section-heading planner-period"><button id="planner-prev" type="button" class="planner-step">‹</button><h2 id="planner-period"></h2><button id="planner-next" type="button" class="planner-step">›</button><span id="planner-dirty" class="muted"></span></div>
       <p id="planner-status" role="status"></p>
       <div class="planner-legend" aria-label="Workout colors"><span class="plan-arms">● Arms</span><span class="plan-legs">● Legs</span><span class="plan-back">● Back</span><span class="plan-chest">● Chest</span><span class="plan-other">● Other</span></div>
       <div id="planner-calendar"></div>
@@ -144,9 +145,9 @@
       <form id="planner-add-form">
         <div class="section-heading"><h2 id="planner-add-title">Add to plan</h2><button id="planner-add-close" type="button">Cancel</button></div>
         <label>Day<select id="planner-day" required></select></label>
-        <label>Workout<select id="planner-workout" required></select></label>
+        <label>Plan day or workout<select id="planner-workout" required></select></label>
         <p id="planner-add-error" class="error" role="alert"></p>
-        <button id="planner-add-submit" type="submit">Add workout</button>
+        <button id="planner-add-submit" type="submit">Add to day</button>
       </form>
     </dialog>
     <dialog id="planner-load-dialog" aria-labelledby="planner-load-title">
@@ -185,6 +186,16 @@
         <h1 id="profile-title" tabindex="-1">My profile</h1>
         <p id="profile-username" class="muted"></p>
       </div>
+      <section class="feed-column profile-stats" aria-labelledby="profile-stats-title">
+        <div class="feed-heading">
+          <h2 id="profile-stats-title">Last 12 weeks</h2>
+          <a id="profile-insights" href="/insights/">Full insights</a>
+        </div>
+        <p id="profile-stats-status" class="profile-note muted" role="status"></p>
+        <dl id="profile-totals" class="profile-totals"></dl>
+        <div id="profile-heat" class="profile-heat"></div>
+        <p id="profile-groups" class="profile-note muted"></p>
+      </section>
       <section class="feed-column profile-daily-lift" aria-labelledby="daily-lift-title">
         <div class="feed-heading">
           <h2 id="daily-lift-title">Recommended lift of the day</h2>
@@ -197,7 +208,7 @@
           <h2 id="profile-posts-title">Your posts</h2>
           <button id="create-post-profile" class="primary" type="button">Create post</button>
         </div>
-        <p class="profile-note muted">Your workout updates.</p>
+        <p id="profile-posts-note" class="profile-note muted">Your workout updates.</p>
         <p id="profile-empty" class="profile-note muted">No posts yet. Share your first workout update.</p>
         <p id="profile-status" class="profile-note muted" role="status"></p>
         <div id="profile-posts"></div>
@@ -251,6 +262,7 @@
 
   <script src="/lift-tags.js"></script>
   <script src="/workouts.js"></script>
+  <script src="/heatmap.js"></script>
   <script src="/feed.js"></script>
   <script src="/units.js"></script>
   <script src="/effort.js"></script>

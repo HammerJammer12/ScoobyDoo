@@ -20,6 +20,20 @@
     }
   }
 
+  const RECORD_LABELS = {
+    max_weight: 'Heaviest', max_est_1rm: 'Best est. 1RM', max_set_volume: 'Best set volume', max_reps: 'Most reps',
+  };
+
+  // A badge for each personal record the set achieved
+  function recordBadges(set) {
+    return (set.records || []).map((type) => {
+      const badge = document.createElement('span');
+      badge.className = 'pr-badge';
+      badge.textContent = `PR · ${RECORD_LABELS[type] ?? type}`;
+      return badge;
+    });
+  }
+
   // Right after saving (or when reopening a recent unrated workout), ask how hard it was
   async function askForEffort(w) {
     try {
@@ -47,10 +61,17 @@
       const w = data.workout ?? data;
       $('title').textContent = w.name;
       document.title = w.name;
-      if (w.createdAt) {
-        $('date').textContent = new Date(w.createdAt).toLocaleString();
+      const when = w.completedAt ?? w.createdAt;
+      if (when) {
+        $('date').textContent = new Date(when).toLocaleString(undefined, { dateStyle: 'full', timeStyle: 'short' });
         $('date').hidden = false;
       }
+      if (w.effort != null) {
+        $('effort-summary').textContent = `Effort: ${w.effort}/10`;
+        $('effort-summary').hidden = false;
+      }
+      $('edit').href = `/workouts/create/?edit=${encodeURIComponent(w.id)}`;
+      $('edit').hidden = false;
 
       if (w.image_path) {
         const img = document.createElement('img');
@@ -70,7 +91,8 @@
         const ol = document.createElement('ol');
         for (const s of ex.sets) {
           const li = document.createElement('li');
-          li.textContent = formatSet(ex.trackingType, s);
+          li.className = 'set-line';
+          li.append(formatSet(ex.trackingType, s), ...recordBadges(s));
           ol.appendChild(li);
         }
 

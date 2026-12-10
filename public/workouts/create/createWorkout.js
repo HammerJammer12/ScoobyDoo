@@ -14,6 +14,11 @@
   };
 
   let exercises = [];
+  // Set when the form was filled from a plan day: which one, and (from the planner) the day it was planned for
+  let templateId = null;
+  let plannedFor = null;
+  // Set when editing a saved workout (/workouts/create/?edit=ID)
+  let editId = null;
 
   async function api(method, url, body) {
     const res = await fetch(url, {
@@ -122,23 +127,45 @@
     return exEl;
   }
 
+  // Adds an exercise with one row per set, each filled from { weightKgs, reps, durationSecs, distanceMeters }
+  function fillExercise(exerciseId, sets) {
+    const exEl = addExercise();
+    exEl.querySelector('select').value = String(exerciseId);
+    const setsEl = exEl.querySelector('.sets');
+    setsEl.innerHTML = '';
+    for (const values of sets.length ? sets : [{}]) {
+      addSetRow(exEl);
+      for (const input of setsEl.lastElementChild.querySelectorAll('input')) {
+        if (values[input.dataset.key] != null) input.value = Number(values[input.dataset.key]);
+      }
+    }
+  }
+
   // Fills the form from a saved template (/workouts/create/?template=ID): the name, each exercise,
   // one row per target set, with target reps or seconds filled in. Weights are left for the user.
   async function loadTemplate(id) {
     const { template } = await api('GET', `/api/templates/${encodeURIComponent(id)}`);
+    templateId = template.id;
     $('w-name').value = template.name;
     for (const t of template.exercises) {
-      const exEl = addExercise();
-      const select = exEl.querySelector('select');
-      select.value = String(t.exercise_id);
-      const setsEl = exEl.querySelector('.sets');
-      setsEl.innerHTML = '';
-      for (let i = 0; i < (t.target_sets || 1); i++) addSetRow(exEl);
-      for (const input of setsEl.querySelectorAll('input')) {
-        if (input.dataset.key === 'reps' && t.target_reps) input.value = t.target_reps;
-        if (input.dataset.key === 'durationSecs' && t.target_duration) input.value = t.target_duration;
-      }
+      const target = { reps: t.target_reps, durationSecs: t.target_duration };
+      fillExercise(t.exercise_id, Array.from({ length: t.target_sets || 1 }, () => target));
     }
+  }
+
+  // Fills the form from a saved workout to edit it (/workouts/create/?edit=ID)
+  async function loadWorkout(id) {
+    const { workout } = await api('GET', `/api/workouts/${encodeURIComponent(id)}`);
+    editId = workout.id;
+    document.title = `Edit ${workout.name}`;
+    $('heading').textContent = 'Edit workout';
+    $('back').textContent = '← Back to workout';
+    $('back').href = `/workouts/${workout.id}`;
+    $('save').textContent = 'Save changes';
+    $('w-name').value = workout.name;
+    $('w-effort').value = workout.effort ?? '';
+    $('effort-field').hidden = false;
+    for (const ex of workout.exercises) fillExercise(ex.exerciseId, ex.sets);
   }
 
   function collect() {
@@ -157,7 +184,71 @@
     return out;
   }
 
+  // Unsaved work is kept in localStorage per user and per page (new, a plan day on a date, or an edit),
+  // so a refresh or a closed tab doesn't lose it
+  const DRAFT_DAYS = 7;
+  let draftKey = null;
+  let draftTimer = null;
+
+  function saveDraft() {
+    clearTimeout(draftTimer);
+    draftTimer = null;
+    if (!draftKey) return;
+    const draft = { savedAt: Date.now(), name: $('w-name').value, effort: $('w-effort').value, exercises: collect() };
+    try { localStorage.setItem(draftKey, JSON.stringify(draft)); } catch { /* storage full or blocked */ }
+  }
+
+  function queueDraft() {
+    if (!draftKey) return;
+    clearTimeout(draftTimer);
+    draftTimer = setTimeout(saveDraft, 400);
+  }
+
+  function readDraft() {
+    try {
+      const d = JSON.parse(localStorage.getItem(draftKey));
+      if (d && Array.isArray(d.exercises) && Date.now() - d.savedAt < DRAFT_DAYS * 864e5) return d;
+      localStorage.removeItem(draftKey);
+    } catch { /* bad JSON or storage blocked */ }
+    return null;
+  }
+
+  function clearDraft() {
+    clearTimeout(draftTimer);
+    draftTimer = null;
+    try { localStorage.removeItem(draftKey); } catch { /* storage blocked */ }
+  }
+
+  // Puts a saved draft back in the form, skipping exercises that no longer exist
+  function restoreDraft() {
+    const d = readDraft();
+    const known = new Set(exercises.map((e) => e.id));
+    const kept = (d?.exercises ?? []).filter((ex) => known.has(ex.exerciseId) && Array.isArray(ex.sets));
+    if (!kept.length) return;
+    $('w-name').value = d.name ?? '';
+    if (editId) $('w-effort').value = d.effort ?? '';
+    $('exercises').replaceChildren();
+    for (const ex of kept) fillExercise(ex.exerciseId, ex.sets);
+
+    const discard = document.createElement('button');
+    discard.type = 'button';
+    discard.textContent = editId ? 'Discard changes' : 'Start over';
+    discard.addEventListener('click', () => {
+      clearDraft();
+      draftKey = null; // keep the click from saving it again before the reload
+      window.location.reload();
+    });
+    const when = new Date(d.savedAt).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' });
+    $('status').replaceChildren(`Restored your unsaved ${editId ? 'changes' : 'workout'} from ${when}. `, discard);
+    $('status').hidden = false;
+  }
+
   $('add-exercise').addEventListener('click', addExercise);
+  $('workout-form').addEventListener('input', queueDraft);
+  $('workout-form').addEventListener('change', queueDraft);
+  // Adding or removing exercises and sets; runs after the button's own handler
+  $('workout-form').addEventListener('click', (e) => { if (e.target.closest('button[type="button"]')) queueDraft(); });
+  window.addEventListener('pagehide', () => { if (draftTimer) saveDraft(); });
 
   $('workout-form').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -181,6 +272,12 @@
         const up = await fetch(`/api/workouts/${id}/image`, { method: 'POST', body: fd, credentials: 'same-origin' });
         if (!up.ok) console.warn('Workout saved, but the image upload failed');
       }
+      const workout = { name: $('w-name').value.trim(), exercises: collect() };
+      const { id } = editId
+        ? await api('PUT', `/api/workouts/${editId}`, { ...workout, effort: $('w-effort').value ? Number($('w-effort').value) : null })
+        : await api('POST', '/api/workouts', { ...workout, ...(templateId && { templateId, plannedFor }) });
+      clearDraft();
+      draftKey = null;
       window.location.href = `/workouts/${id}`;
     } catch (ex) {
       if (ex.status === 401) { window.location.href = '/'; return; }
@@ -192,17 +289,37 @@
 
   (async () => {
     try {
-      ({ exercises } = await api('GET', '/api/exercises'));
+      const [{ user }, list] = await Promise.all([api('GET', '/api/me'), api('GET', '/api/exercises')]);
+      ({ exercises } = list);
       if (!exercises.length) return showError('No exercises in database');
-      const templateId = new URLSearchParams(window.location.search).get('template');
-      if (!templateId) return addExercise();
+      const params = new URLSearchParams(window.location.search);
+      const draftFor = (page) => `liftlog-draft:${user.username.toLowerCase()}:${page}`;
+      if (/^\d+$/.test(params.get('edit') || '')) {
+        try {
+          await loadWorkout(params.get('edit'));
+          draftKey = draftFor(`edit:${editId}`);
+          return restoreDraft();
+        } catch (ex) {
+          if (ex.status === 401) throw ex;
+          $('save').disabled = true; // never fall back to saving it as a new workout
+          return showError(`Could not load that workout: ${ex.message}`);
+        }
+      }
+      const fromTemplate = params.get('template');
+      if (/^\d{4}-\d{2}-\d{2}$/.test(params.get('date') || '')) plannedFor = params.get('date');
+      draftKey = draftFor(fromTemplate ? `template:${fromTemplate}:${plannedFor ?? ''}` : 'new');
+      if (!fromTemplate) {
+        addExercise();
+        return restoreDraft();
+      }
       try {
-        await loadTemplate(templateId);
+        await loadTemplate(fromTemplate);
       } catch (ex) {
         if (ex.status === 401) throw ex;
         showError(`Could not load that plan day: ${ex.message}`);
         if (!$('exercises').children.length) addExercise();
       }
+      restoreDraft();
     } catch (ex) {
       if (ex.status === 401) window.location.href = '/';
       else showError(ex.message);

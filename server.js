@@ -188,7 +188,10 @@ app.get('/api/exercises', async (req, res) => {
 });
 
 app.use('/api/templates', requireAuth, require('./routes/templates'));
+app.use('/api/schedules', requireAuth, require('./routes/schedules'));
 app.use('/api/effort', requireAuth, require('./routes/effort'));
+app.use('/api/insights', requireAuth, require('./routes/insights'));
+app.use('/api/profiles', requireAuth, require('./routes/profiles'));
 app.use('/api', require('./routes/recommendations')({ requireAuth }));
 
 const workoutPages = path.join(__dirname, 'public', 'workouts');

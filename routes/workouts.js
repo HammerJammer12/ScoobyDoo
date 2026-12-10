@@ -1,5 +1,6 @@
 const express = require('express');
 const { pool } = require('../db');
+const { rebuildRecords } = require('../lib/records');
 
 const router = express.Router();
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
@@ -141,6 +142,7 @@ router.post('/workouts', wrap(async (req, res) => {
       [req.user.id, name.trim(), templateId, plannedFor]
     );
     await insertExercises(client, w.id, exercises);
+    await rebuildRecords(client, req.user.id, exercises.map((e) => e.exerciseId));
     await client.query('COMMIT');
     res.status(201).json({ id: w.id });
   } catch (e) {
@@ -190,8 +192,12 @@ router.put('/workouts/:id', wrap(async (req, res) => {
         [w.id, effort]
       );
     }
+    // Exercises taken out of the workout need their records rebuilt as well as the ones in it
+    const { rows: before } = await client.query(
+      'SELECT exercise_id FROM workout_exercises WHERE workout_id = $1', [w.id]);
     await client.query('DELETE FROM workout_exercises WHERE workout_id = $1', [w.id]);
     await insertExercises(client, w.id, exercises);
+    await rebuildRecords(client, req.user.id, [...before.map((r) => r.exercise_id), ...exercises.map((e) => e.exerciseId)]);
     await client.query('COMMIT');
     res.json({ id: w.id });
   } catch (e) {

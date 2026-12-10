@@ -20,6 +20,20 @@
     }
   }
 
+  const RECORD_LABELS = {
+    max_weight: 'Heaviest', max_est_1rm: 'Best est. 1RM', max_set_volume: 'Best set volume', max_reps: 'Most reps',
+  };
+
+  // A badge for each personal record the set achieved
+  function recordBadges(set) {
+    return (set.records || []).map((type) => {
+      const badge = document.createElement('span');
+      badge.className = 'pr-badge';
+      badge.textContent = `PR · ${RECORD_LABELS[type] ?? type}`;
+      return badge;
+    });
+  }
+
   // Right after saving (or when reopening a recent unrated workout), ask how hard it was
   async function askForEffort(w) {
     try {
@@ -69,7 +83,8 @@
         const ol = document.createElement('ol');
         for (const s of ex.sets) {
           const li = document.createElement('li');
-          li.textContent = formatSet(ex.trackingType, s);
+          li.className = 'set-line';
+          li.append(formatSet(ex.trackingType, s), ...recordBadges(s));
           ol.appendChild(li);
         }
 

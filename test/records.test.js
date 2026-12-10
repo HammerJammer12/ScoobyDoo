@@ -111,6 +111,13 @@ test('personal records follow saved and edited workouts', { skip: !databaseUrl }
       assert.equal(body.summary.personal_records, count);
       assert.ok(body.recentAchievements.length > 0);
       assert.ok(body.recentAchievements.every((r) => r.exercise_name.startsWith('Records')));
+      // Third workout: 105×3 holds weight and 1RM, the first 80×8 holds volume (ties go to the earlier set)
+      const { rows: [{ id }] } = await db.pool.query(`
+        SELECT w.id FROM workouts w JOIN users u ON u.id = w.user_id
+         WHERE u.username = 'alice_records' ORDER BY w.id OFFSET 2 LIMIT 1`);
+      const { body: { workout } } = await alice('GET', `/api/workouts/${id}`);
+      assert.deepEqual(workout.exercises[0].sets.map((set) => set.records ?? []),
+        [['max_est_1rm', 'max_weight'], ['max_set_volume'], []]);
     });
 
     await t.test('the startup backfill rebuilds the same records once', async () => {

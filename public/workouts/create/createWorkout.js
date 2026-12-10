@@ -260,6 +260,18 @@
     const btn = $('save');
     btn.disabled = true;
     try {
+      const { id}  = await api('POST', '/api/workouts', {
+        name: $('w-name').value.trim(),
+        exercises: collect(),
+      });
+
+      const file = $('w-image').files[0];
+      if (file) {
+        const fd = new FormData();
+        fd.append('image', file);
+        const up = await fetch(`/api/workouts/${id}/image`, { method: 'POST', body: fd, credentials: 'same-origin' });
+        if (!up.ok) console.warn('Workout saved, but the image upload failed');
+      }
       const workout = { name: $('w-name').value.trim(), exercises: collect() };
       const { id } = editId
         ? await api('PUT', `/api/workouts/${editId}`, { ...workout, effort: $('w-effort').value ? Number($('w-effort').value) : null })

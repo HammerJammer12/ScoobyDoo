@@ -55,112 +55,137 @@
 
 <!-- Onboarding screens -->
 
-<section id="welcome-view" hidden>
-  <h1>Welcome to your fitness journey!</h1>
-  <p>Let's personalise your workout experience.</p>
-  <button id="welcome-next" type="button">Get started</button>
+<section id="welcome-view" class="onboarding" hidden>
+  <div class="onboarding-card">
+    <h1>Welcome to your fitness journey!</h1>
+    <p class="muted">Answer a few quick questions so we can personalise your workouts. It takes about a minute.</p>
+    <div class="onboarding-actions">
+      <span></span>
+      <button id="welcome-next" class="primary" type="button">Get started</button>
+    </div>
+  </div>
 </section>
 
-<section id="goals-view" hidden>
-  <h1>What are your fitness goals?</h1>
+<section id="goals-view" class="onboarding" hidden>
+  <div class="onboarding-card">
+    <p class="onboarding-step">Step 1 of 3</p>
+    <h1>What are your fitness goals?</h1>
 
-  <label>
-    <input type="checkbox" name="goal" value="weight" data-goal="weight">
-    Weight management
-  </label>
+    <fieldset class="onboarding-question">
+      <legend>Choose all that apply</legend>
+      <div class="choice-list">
+        <label class="choice"><input type="checkbox" name="goal" value="weight" data-goal="weight"> Weight management</label>
+        <div id="weight-details" class="choice-details" hidden>
+          <p class="choice-details-title">What's your focus?</p>
+          <label class="choice"><input type="radio" name="weightFocus" value="lose"> Lose weight</label>
+          <label class="choice"><input type="radio" name="weightFocus" value="gain"> Gain weight</label>
+          <label class="choice"><input type="radio" name="weightFocus" value="maintain"> Maintain weight</label>
+        </div>
 
-  <div id="weight-details" hidden>
-    <label>
-      <input type="radio" name="weightFocus" value="lose">
-      Lose weight
-    </label>
-    <label>
-      <input type="radio" name="weightFocus" value="gain">
-      Gain weight
-    </label>
-    <label>
-      <input type="radio" name="weightFocus" value="maintain">
-      Maintain weight
-    </label>
+        <label class="choice"><input type="checkbox" name="goal" value="strength" data-goal="strength"> Build strength</label>
+        <div id="strength-details" class="choice-details" hidden>
+          <p class="choice-details-title">What kind of strength?</p>
+          <label class="choice"><input type="checkbox" value="general"> General strength</label>
+          <label class="choice"><input type="checkbox" value="powerlifting"> Powerlifting</label>
+        </div>
+
+        <label class="choice"><input type="checkbox" name="goal" value="muscle" data-goal="muscle"> Build muscle</label>
+        <div id="muscle-details" class="choice-details" hidden>
+          <p class="choice-details-title">Which areas?</p>
+          <label class="choice"><input type="checkbox" value="upper-body"> Upper body</label>
+          <label class="choice"><input type="checkbox" value="lower-body"> Lower body</label>
+          <label class="choice"><input type="checkbox" value="full-body"> Full body</label>
+        </div>
+      </div>
+    </fieldset>
+
+    <p id="goals-error" class="error" role="alert" hidden></p>
+    <div class="onboarding-actions">
+      <button id="goals-back" type="button">Back</button>
+      <button id="goals-next" class="primary" type="button">Continue</button>
+    </div>
   </div>
-
-  <label>
-    <input type="checkbox" name="goal" value="strength" data-goal="strength">
-    Build strength
-  </label>
-  <div id="strength-details" hidden>
-    <label><input type="checkbox" value="general"> General strength</label>
-    <label><input type="checkbox" value="powerlifting"> Powerlifting</label>
-  </div>
-
-  <label>
-    <input type="checkbox" name="goal" value="muscle" data-goal="muscle">
-    Build muscle
-  </label>
-  <div id="muscle-details" hidden>
-    <label><input type="checkbox" value="upper-body"> Upper body</label>
-    <label><input type="checkbox" value="lower-body"> Lower body</label>
-    <label><input type="checkbox" value="full-body"> Full body</label>
-  </div>
-
-  <p id="goals-error" class="error" hidden></p>
-  <button id="goals-back" type="button">Back</button>
-  <button id="goals-next" type="button">Continue</button>
 </section>
 
-<section id="preferences-view" hidden>
-  <h1>Your workout preferences</h1>
+<section id="preferences-view" class="onboarding" hidden>
+  <div class="onboarding-card">
+    <p class="onboarding-step">Step 2 of 3</p>
+    <h1>Your workout preferences</h1>
 
-  <label>Fitness level
-    <select id="fitness-level">
-      <option value="">Choose one</option>
-      <option value="beginner">Beginner</option>
-      <option value="intermediate">Intermediate</option>
-      <option value="advanced">Advanced</option>
-    </select>
-  </label>
+    <label class="onboarding-field">Fitness level
+      <select id="fitness-level">
+        <option value="">Choose one</option>
+        <option value="beginner">Beginner</option>
+        <option value="intermediate">Intermediate</option>
+        <option value="advanced">Advanced</option>
+      </select>
+    </label>
 
-  <p>What types of workouts do you enjoy?</p>
-  <label><input type="checkbox" name="workoutType" value="strength"> Strength</label>
-  <label><input type="checkbox" name="workoutType" value="cardio"> Cardio</label>
-  <label><input type="checkbox" name="workoutType" value="flexibility"> Flexibility</label>
+    <fieldset class="onboarding-question">
+      <legend>What types of workouts do you enjoy?</legend>
+      <div class="choice-list choice-grid">
+        <label class="choice"><input type="checkbox" name="workoutType" value="strength"> Strength</label>
+        <label class="choice"><input type="checkbox" name="workoutType" value="cardio"> Cardio</label>
+        <label class="choice"><input type="checkbox" name="workoutType" value="flexibility"> Flexibility</label>
+      </div>
+    </fieldset>
 
-  <label>Where do you work out?
-    <select id="workout-location">
-      <option value="">Choose one</option>
-      <option value="gym">Gym</option>
-      <option value="home">Home</option>
-      <option value="outdoors">Outdoors</option>
-    </select>
-  </label>
+    <label class="onboarding-field">Where do you work out?
+      <select id="workout-location">
+        <option value="">Choose one</option>
+        <option value="gym">Gym</option>
+        <option value="home">Home</option>
+        <option value="outdoors">Outdoors</option>
+      </select>
+    </label>
 
-  <p id="preferences-error" class="error" hidden></p>
-  <button id="preferences-back" type="button">Back</button>
-  <button id="preferences-next" type="button">Continue</button>
+    <p id="preferences-error" class="error" role="alert" hidden></p>
+    <div class="onboarding-actions">
+      <button id="preferences-back" type="button">Back</button>
+      <button id="preferences-next" class="primary" type="button">Continue</button>
+    </div>
+  </div>
 </section>
 
-<section id="background-view" hidden>
-  <h1>Tell us about your experience</h1>
+<section id="background-view" class="onboarding" hidden>
+  <div class="onboarding-card">
+    <p class="onboarding-step">Step 3 of 3</p>
+    <h1>Tell us about your experience</h1>
 
-  <p>How experienced are you with fitness?</p>
-  <label><input type="radio" name="fitnessExperience" value="new"> New to fitness</label>
-  <label><input type="radio" name="fitnessExperience" value="some"> Some experience</label>
-  <label><input type="radio" name="fitnessExperience" value="experienced"> Experienced</label>
+    <fieldset class="onboarding-question">
+      <legend>How experienced are you with fitness?</legend>
+      <div class="choice-list choice-grid">
+        <label class="choice"><input type="radio" name="fitnessExperience" value="new"> New to fitness</label>
+        <label class="choice"><input type="radio" name="fitnessExperience" value="some"> Some experience</label>
+        <label class="choice"><input type="radio" name="fitnessExperience" value="experienced"> Experienced</label>
+      </div>
+    </fieldset>
 
-  <p>How active are you currently?</p>
-  <label><input type="radio" name="activityLevel" value="low"> Not very active</label>
-  <label><input type="radio" name="activityLevel" value="moderate"> Moderately active</label>
-  <label><input type="radio" name="activityLevel" value="high"> Very active</label>
+    <fieldset class="onboarding-question">
+      <legend>How active are you currently?</legend>
+      <div class="choice-list choice-grid">
+        <label class="choice"><input type="radio" name="activityLevel" value="low"> Not very active</label>
+        <label class="choice"><input type="radio" name="activityLevel" value="moderate"> Moderately active</label>
+        <label class="choice"><input type="radio" name="activityLevel" value="high"> Very active</label>
+      </div>
+    </fieldset>
 
-  <p>What equipment do you have access to?</p>
-  <label><input type="checkbox" name="equipment" value="full-gym"> Full gym</label>
-  <label><input type="checkbox" name="equipment" value="dumbbells"> Dumbbells</label>
-  <label><input type="checkbox" name="equipment" value="bodyweight"> Bodyweight only</label>
-  <label><input type="checkbox" name="equipment" value="resistance-bands"> Resistance bands</label>
+    <fieldset class="onboarding-question">
+      <legend>What equipment do you have access to?</legend>
+      <div class="choice-list choice-grid">
+        <label class="choice"><input type="checkbox" name="equipment" value="full-gym"> Full gym</label>
+        <label class="choice"><input type="checkbox" name="equipment" value="dumbbells"> Dumbbells</label>
+        <label class="choice"><input type="checkbox" name="equipment" value="bodyweight"> Bodyweight only</label>
+        <label class="choice"><input type="checkbox" name="equipment" value="resistance-bands"> Resistance bands</label>
+      </div>
+    </fieldset>
 
-  <p id="background-error" class="error" hidden></p>
-  <button id="background-back" type="button">Back</button>
-  <button id="background-next" type="button">Finish</button>
+    <p id="background-error" class="error" role="alert" hidden></p>
+    <div class="onboarding-actions">
+      <button id="background-back" type="button">Back</button>
+      <button id="background-next" class="primary" type="button">Finish</button>
+    </div>
+  </div>
 </section>
 
 

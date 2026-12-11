@@ -332,7 +332,7 @@ async function getWorkoutHistory(userId) {
 
 async function getWorkout(userId, id) {
   const { rows: [workout] } = await pool.query(
-    'SELECT id, name, completed_at, image_path effort FROM workouts WHERE id = $1 AND user_id = $2',
+    'SELECT id, name, completed_at, image_path, effort FROM workouts WHERE id = $1 AND user_id = $2',
     [id, userId]
   );
   if (!workout) return null;

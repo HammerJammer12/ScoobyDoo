@@ -1,0 +1,51 @@
+/* Goals & achievements page. Uses your existing tokens where they exist; falls back to neutrals. */
+#achievements-view .progress-summary { margin-bottom: 1.5rem; }
+
+.goals-toolbar { display: flex; gap: .75rem; align-items: center; flex-wrap: wrap; margin-bottom: .75rem; }
+
+.goal-list, .record-board { list-style: none; margin: 0; padding: 0; display: grid; gap: .75rem; }
+.record-board { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
+
+.goal-item, .record-card {
+  border: 1px solid rgba(127, 127, 127, .35);
+  border-radius: 10px;
+  padding: .85rem 1rem;
+}
+.goal-item h3, .record-card h3 { margin: 0 0 .35rem; font-size: 1rem; }
+.goal-top { display: flex; justify-content: space-between; gap: .75rem; align-items: baseline; }
+.goal-item progress { width: 100%; height: .7rem; margin: .35rem 0; }
+.goal-item p { margin: 0 0 .35rem; }
+
+.goal-status { font-size: .8rem; font-weight: 600; white-space: nowrap; }
+.goal-done .goal-status { color: #1a7f37; }
+.goal-on-track .goal-status { color: #1a7f37; }
+.goal-behind .goal-status, .goal-overdue .goal-status { color: #b45309; }
+.goal-done { opacity: .85; }
+
+.record-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: .35rem; }
+.record-rows li { display: flex; gap: .5rem; align-items: baseline; flex-wrap: wrap; }
+
+.records-controls { margin-bottom: .75rem; }
+.records-controls input { max-width: 20rem; }
+
+#goal-form label { display: block; margin-bottom: .75rem; }
+#goal-form input, #goal-form select { display: block; width: 100%; }
+
+.goal-sub { margin: 0 0 .25rem; font-weight: 500; }
+.goal-actions { display: flex; gap: .75rem; align-items: center; flex-wrap: wrap; }
+#goal-form select, #goal-log-form input { display: block; width: 100%; }
+#goal-log-form label { display: block; margin-bottom: .75rem; }
+#achievements-view .progress-summary { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 40rem) { #achievements-view .progress-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.pr-new { border-color: #1a7f37; color: #1a7f37; }
+.record-rows li { padding-bottom: .35rem; border-bottom: 1px solid rgba(127, 127, 127, .2); }
+.record-rows li:last-child { border-bottom: 0; padding-bottom: 0; }
+.record-meta { flex-basis: 100%; }
+.record-goal { font-size: .8rem; padding: 0; }
+
+/* Dashboard goal rings: the border fills clockwise with progress (set as --pct by dashboard.js) */
+.goal-ring.has-goal { border: 0; padding: 5px; background: conic-gradient(#1a7f37 calc(var(--pct, 0) * 1%), #d9d9d9 0); cursor: pointer; font: inherit; color: inherit; }
+.goal-ring.has-goal .goal-ring-inner { width: 100%; height: 100%; border-radius: 50%; background: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; overflow: hidden; }
+.goal-ring.add-goal { cursor: pointer; background: none; font: inherit; color: inherit; border-style: dashed; }
+.goal-ring small { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.achievement-list .goal-badge { border-color: #1a7f37; color: #1a7f37; }

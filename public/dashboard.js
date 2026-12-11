@@ -22,6 +22,14 @@ window.createDashboardView = (api) => {
     $('progress-dialog').close();
     $('workout-history-dialog').close();
     for (const key of ['workout', 'set', 'pr']) $(`dashboard-${key}-count`).textContent = '—';
+    const rings = document.querySelector('.goal-rings');
+    rings.setAttribute('aria-label', 'No goals have been set');
+    rings.replaceChildren(...Array.from({ length: 3 }, () => {
+      const ring = document.createElement('div');
+      ring.className = 'goal-ring';
+      ring.innerHTML = '<span>—</span><small>No goal yet</small>';
+      return ring;
+    }));
   }
 
   function renderRecent(workout, activeVersion) {
@@ -84,6 +92,99 @@ window.createDashboardView = (api) => {
     }
   }
 
+  const shortDate = (when) => new Date(when).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  const openAchievements = () => $('view-achievements').click();
+
+  // The three active goals closest to done, as rings that fill with progress. Empty slots invite a new goal.
+  function renderGoalRings(goals) {
+    const rings = goals.filter((g) => !g.completedAt).sort((a, b) => b.progress - a.progress).slice(0, 3);
+    const box = document.querySelector('.goal-rings');
+    box.setAttribute('aria-label', rings.length ? 'Your goals closest to done' : 'No goals have been set');
+    const items = rings.map((goal) => {
+      const pct = Math.round(goal.progress * 100);
+      const ring = document.createElement('button');
+      ring.type = 'button';
+      ring.className = 'goal-ring has-goal';
+      ring.style.setProperty('--pct', pct);
+      ring.setAttribute('aria-label', `${goal.title}: ${goal.detail}, ${pct}% done. Open goals`);
+      ring.title = `${goal.title}: ${goal.detail}`;
+      const inner = document.createElement('span');
+      inner.className = 'goal-ring-inner';
+      const value = document.createElement('span');
+      value.textContent = `${pct}%`;
+      const label = document.createElement('small');
+      label.textContent = goal.title;
+      inner.append(value, label);
+      ring.append(inner);
+      ring.addEventListener('click', openAchievements);
+      return ring;
+    });
+    while (items.length < 3) {
+      const add = document.createElement('button');
+      add.type = 'button';
+      add.className = 'goal-ring add-goal';
+      const plus = document.createElement('span');
+      plus.textContent = '+';
+      plus.setAttribute('aria-hidden', 'true');
+      const label = document.createElement('small');
+      label.textContent = 'Set a goal';
+      add.append(plus, label);
+      add.addEventListener('click', openAchievements);
+      items.push(add);
+    }
+    box.replaceChildren(...items);
+  }
+
+  // Recent achievements: beaten personal records and completed goals, newest first.
+  function renderAchievements(records, goals, weightUnit) {
+    const distUnit = weightUnit === 'lb' ? 'mi' : 'km';
+    const beaten = records.filter((r) => r.previous != null);
+    const prs = (beaten.length ? beaten : records).slice(0, 3).map((r, i) => ({
+      when: r.achievedAt ? new Date(r.achievedAt).getTime() : -i,
+      badge: 'PR',
+      text: `${r.exercise}: ${r.label.toLowerCase()} ${GoalMath.formatKind(r.kind, r.value, {
+        distUnit, weightUnit, formatWeight: (kg) => Units.formatWeight(kg, weightUnit),
+      })}`,
+      href: `/workouts/${r.workoutId}`,
+    }));
+    const done = goals.filter((g) => g.completedAt).slice(0, 3).map((g) => ({
+      when: new Date(g.completedAt).getTime(),
+      badge: 'Goal',
+      text: `${g.title}: ${g.detail}`,
+    }));
+    const items = [...done, ...prs].sort((a, b) => b.when - a.when).slice(0, 3);
+    $('dashboard-achievements-empty').hidden = items.length > 0;
+    $('dashboard-achievements').replaceChildren(...items.map((entry) => {
+      const item = document.createElement('li');
+      const badge = document.createElement('span');
+      badge.className = entry.badge === 'Goal' ? 'pr-badge goal-badge' : 'pr-badge';
+      badge.textContent = entry.badge;
+      const text = document.createElement(entry.href ? 'a' : 'span');
+      if (entry.href) text.href = entry.href;
+      text.textContent = entry.text;
+      item.append(badge, text);
+      return item;
+    }));
+
+    const recentGoal = goals.find((g) => g.completedAt && Date.now() - new Date(g.completedAt).getTime() < 3 * 24 * 3600 * 1000);
+    if (recentGoal) $('dashboard-notifications').textContent = `🎉 Goal complete: ${recentGoal.title} (${shortDate(recentGoal.completedAt)})`;
+    else if (prs.length) $('dashboard-notifications').textContent = `Latest personal record: ${prs[0].text}`;
+  }
+
+  async function loadGoalsAndRecords(activeVersion, weightUnit) {
+    const [achievements, goalResult] = await Promise.all([
+      api('GET', '/api/achievements').catch(() => null),
+      api('GET', '/api/goals').catch(() => null),
+    ]);
+    if (activeVersion !== version) return;
+    const goals = goalResult?.goals || [];
+    if (goalResult) renderGoalRings(goals);
+    if (achievements) {
+      $('dashboard-pr-count').textContent = achievements.totals.records;
+      renderAchievements(achievements.records || [], goals, weightUnit);
+    }
+  }
+
   async function load() {
     clear();
     const activeVersion = version;
@@ -93,34 +194,14 @@ window.createDashboardView = (api) => {
     suggestion.load([$('dashboard-suggestion')]);
     status.textContent = 'Loading your dashboard…';
     try {
-      const { summary, recentWorkouts, recentAchievements, weightUnit } = await api('GET', '/api/dashboard');
+      const { summary, recentWorkouts, weightUnit } = await api('GET', '/api/dashboard');
       if (activeVersion !== version) return;
       $('dashboard-workout-count').textContent = summary.saved_workouts;
       $('dashboard-set-count').textContent = summary.logged_sets;
       $('dashboard-pr-count').textContent = summary.personal_records;
       recent.replaceChildren(...recentWorkouts.map(workout => renderRecent(workout, activeVersion)));
       empty.hidden = recentWorkouts.length > 0;
-      const records = recentAchievements || [];
-      $('dashboard-achievements-empty').hidden = records.length > 0;
-      for (const record of records) {
-        const item = document.createElement('li');
-        const badge = document.createElement('span');
-        badge.className = 'pr-badge';
-        badge.textContent = 'PR';
-        const text = document.createElement('span');
-        // max_reps is a count; every other record type is stored in kg and shown in the user's unit
-        const weight = () => Units.formatWeight(record.value, weightUnit);
-        const amount = {
-          max_weight: () => `heaviest ${weight()}`,
-          max_est_1rm: () => `est. 1RM ${weight()}`,
-          max_set_volume: () => `best set ${weight()} total`,
-          max_reps: () => `${record.value} reps`,
-        }[record.record_type]?.() ?? weight();
-        text.textContent = `${record.exercise_name}: ${amount}`;
-        item.append(badge, text);
-        $('dashboard-achievements').appendChild(item);
-      }
-      if (records.length) $('dashboard-notifications').textContent = `Latest personal record: ${records[0].exercise_name}`;
+      loadGoalsAndRecords(activeVersion, weightUnit);
       loadEffortPrompt(activeVersion);
       status.textContent = '';
     } catch (error) {

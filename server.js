@@ -160,6 +160,7 @@ app.get('/api/dashboard', requireAuth, async (req, res) => {
 });
 app.use('/api', requireAuth, require('./routes/posts'));
 app.use('/api/settings', requireAuth, require('./routes/settings'));
+app.use('/api/onboarding', requireAuth, require('./routes/onboarding'));
 
 const EXERCISE_IMAGE_BASE = 'https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/';
 const str = (v) => (typeof v === 'string' && v.trim() ? v.trim() : null);
@@ -191,6 +192,8 @@ app.use('/api/templates', requireAuth, require('./routes/templates'));
 app.use('/api/schedules', requireAuth, require('./routes/schedules'));
 app.use('/api/effort', requireAuth, require('./routes/effort'));
 app.use('/api/insights', requireAuth, require('./routes/insights'));
+app.use('/api/goals', requireAuth, require('./routes/goals'));
+app.use('/api/achievements', requireAuth, require('./routes/achievements'));
 app.use('/api/profiles', requireAuth, require('./routes/profiles'));
 app.use('/api', require('./routes/recommendations')({ requireAuth }));
 

@@ -48,6 +48,56 @@
     }
   }
 
+  // End-of-workout summary: goals this workout completed and personal records it beat
+  async function showCompletedGoals(workoutId) {
+    const get = async (url) => {
+      const res = await fetch(url, { credentials: 'same-origin' });
+      return res.ok ? res.json() : {};
+    };
+    try {
+      const [{ goals = [] }, { records = [] }] = await Promise.all([
+        get(`/api/goals?workout=${encodeURIComponent(workoutId)}`),
+        get(`/api/achievements?workout=${encodeURIComponent(workoutId)}`),
+      ]);
+      if (!goals.length && !records.length) return;
+      const box = $('goals-complete');
+      const parts = [];
+      const section = (title, items) => {
+        const heading = document.createElement(parts.length ? 'h3' : 'h2');
+        if (!parts.length) heading.id = 'goals-complete-title';
+        heading.textContent = title;
+        const list = document.createElement('ul');
+        for (const [strong, rest] of items) {
+          const item = document.createElement('li');
+          const name = document.createElement('strong');
+          name.textContent = strong;
+          item.append(name, ` · ${rest}`);
+          list.appendChild(item);
+        }
+        parts.push(heading, list);
+      };
+      if (goals.length) {
+        section(goals.length === 1 ? '🎉 Goal complete!' : `🎉 ${goals.length} goals complete!`, goals.map((g) => [g.title, g.detail]));
+      }
+      if (records.length) {
+        section(records.length === 1 ? '🏆 New personal record' : `🏆 ${records.length} new personal records`, records.map((r) => [r.exercise, r.text]));
+      }
+      const link = document.createElement('a');
+      link.href = '/#achievements';
+      link.textContent = goals.length ? 'See all your goals' : 'See all your records';
+      const close = document.createElement('button');
+      close.type = 'button';
+      close.className = 'goals-complete-close';
+      close.setAttribute('aria-label', 'Dismiss');
+      close.textContent = '×';
+      close.addEventListener('click', () => { box.hidden = true; });
+      box.replaceChildren(close, ...parts, link);
+      box.hidden = false;
+    } catch {
+      // The summary is extra; never block the workout page on it
+    }
+  }
+
   (async () => {
     const id = location.pathname.split('/').filter(Boolean).pop();
     if (!/^\d+$/.test(id)) return showError('No workout id given.');
@@ -99,7 +149,7 @@
         card.append(h, ol);
         $('exercises').appendChild(card);
       }
-      await askForEffort(w);
+      await Promise.all([showCompletedGoals(id), askForEffort(w)]);
     } catch (e) {
       showError(e.message);
     }

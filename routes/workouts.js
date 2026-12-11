@@ -1,7 +1,7 @@
 const express = require('express');
-const { pool } = require('../db');
-const { rebuildRecords } = require('../lib/records');
 
+const { pool, completeReachedGoals } = require('../db');
+const { rebuildRecords } = require('../lib/records');
 const router = express.Router();
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 
@@ -28,13 +28,9 @@ function isDate(v) {
 
 function validateBody(body) {
   if (!body || typeof body !== 'object') return 'Body must be a JSON object';
-
   if (typeof body.name !== 'string' || !body.name.trim()) return 'Workout name is required';
-
   if (body.name.length > 100) return 'Workout name is too long (max 100)';
-
   if (!Array.isArray(body.exercises) || body.exercises.length === 0) return 'Add at least one exercise';
-
   if (body.exercises.length > MAX_EXERCISES) return `Too many exercises (max ${MAX_EXERCISES})`;
 
   // Optional: the saved plan day this was started from, and the calendar day it was planned for
@@ -101,6 +97,7 @@ async function insertExercises(client, workoutId, exercises) {
        VALUES ($1, $2, $3) RETURNING id`,
       [workoutId, ex.exerciseId, i + 1]
     );
+
     for (const [j, set] of ex.sets.entries()) {
       await client.query(
         `INSERT INTO workout_sets
@@ -126,6 +123,7 @@ router.post('/workouts', wrap(async (req, res) => {
 
   const exErr = await checkExercises(exercises);
   if (exErr) return res.status(400).json({ error: exErr });
+
   if (templateId != null) {
     const { rowCount } = await pool.query(
       'SELECT 1 FROM workout_templates WHERE id = $1 AND user_id = $2', [templateId, req.user.id]);
@@ -133,6 +131,7 @@ router.post('/workouts', wrap(async (req, res) => {
   }
 
   const client = await pool.connect();
+  let workoutId;
   try {
     await client.query('BEGIN');
     const { rows: [w] } = await client.query(
@@ -144,13 +143,22 @@ router.post('/workouts', wrap(async (req, res) => {
     await insertExercises(client, w.id, exercises);
     await rebuildRecords(client, req.user.id, exercises.map((e) => e.exerciseId));
     await client.query('COMMIT');
-    res.status(201).json({ id: w.id });
+    workoutId = w.id;
   } catch (e) {
     await client.query('ROLLBACK');
     throw e;
   } finally {
     client.release();
   }
+
+  // The workout is saved; a problem checking goals must not turn that into an error.
+  let completedGoals = [];
+  try {
+    completedGoals = await completeReachedGoals(pool, req.user.id, workoutId, req.user.weight_unit);
+  } catch (e) {
+    console.error('Goal check failed for workout', workoutId, e);
+  }
+  res.status(201).json({ id: workoutId, completedGoals });
 }));
 
 // Edit a saved workout: same body as saving, replacing its name, exercises and sets.

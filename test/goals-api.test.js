@@ -119,14 +119,14 @@ test('goals update from logged workouts and are reported when completed', { skip
 
     await t.test('goals are private to their owner', async () => {
       assert.deepEqual((await bob('GET', '/api/goals')).body.goals, []);
-      assert.equal((await bob('DELETE', `/api/goals/${benchGoal.id}`)).status, 404);
+      assert.equal((await bob('DELETE', `/api/goals/${benchGoal.id}`, {})).status, 404);
       assert.equal((await bob('POST', `/api/goals/${benchGoal.id}/results`, { value: 100 })).status, 404);
       // Bob's workouts never complete Alice's goals
       const aliceGoal = (await alice('POST', '/api/goals', { type: 'sets', more: 1 })).body.goal;
       await save(bob, [{ exerciseId: bench.id, sets: [{ weightKgs: 20, reps: 5 }] }]);
       const mine = (await alice('GET', '/api/goals')).body.goals.find((g) => g.id === aliceGoal.id);
       assert.equal(mine.completedAt, null);
-      assert.equal((await alice('DELETE', `/api/goals/${aliceGoal.id}`)).status, 200);
+      assert.equal((await alice('DELETE', `/api/goals/${aliceGoal.id}`, {})).status, 200);
     });
 
     await t.test('achievements list personal records and the ones a workout beat', async () => {
@@ -138,7 +138,8 @@ test('goals update from logged workouts and are reported when completed', { skip
       assert.ok(body.totals.goals_completed >= 3);
       const prWorkout = (await save(alice, [{ exerciseId: bench.id, sets: [{ weightKgs: 85, reps: 1 }] }])).id;
       const beaten = (await alice('GET', `/api/achievements?workout=${prWorkout}`)).body.records;
-      assert.deepEqual(beaten.map((r) => r.type).sort(), ['max_est_1rm', 'max_weight']);
+      // 85 kg x 1 is the heaviest bench yet, but its estimated 1RM (85) is below 80 kg x 5 (93.3)
+      assert.deepEqual(beaten.map((r) => r.type).sort(), ['max_weight']);
       assert.match(beaten.find((r) => r.type === 'max_weight').text, /up from/);
       assert.deepEqual((await bob('GET', `/api/achievements?workout=${prWorkout}`)).body.records, []);
     });

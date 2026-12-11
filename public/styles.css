@@ -25,7 +25,7 @@ body {
 #nav [aria-current="page"] { border-color: var(--strong-edge); background: var(--surface-alt); font-weight: 600; }
 /* Dashboard wireframe: match the supplied navigation, grid, and card proportions. */
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
-.logo-mark { display: grid; place-items: center; width: 64px; height: 64px; border: 2px solid var(--ink); border-radius: 50%; font-size: 1.1rem; font-weight: 600; }
+.logo-mark { display: grid; place-items: center; width: 64px; height: 64px; border: 2px solid var(--ink); border-radius: 50%; font-size: .75rem; font-weight: 700; letter-spacing: -.01em; }
 body:not(.signed-in) .logo-mark { display: none; }
 .signed-in .brand-name { display: none; }
 .signed-in .topbar { position: fixed; inset: 18px auto 18px 24px; width: 128px; min-height: 0; margin: 0; padding: 0; border: 0; display: flex; flex-direction: column; flex-wrap: nowrap; justify-content: flex-start; gap: 12px; overflow-y: auto; }
@@ -222,7 +222,7 @@ input { width: 100%; min-width: 0; padding: .5rem; border: 1px solid var(--edge)
   .signed-in .topbar { left: 12px; width: 108px; }
   .signed-in main { width: calc(100% - 144px); margin-left: 132px; margin-right: 12px; padding: 16px; }
   .dashboard-heading { gap: 16px; }
-  .dashboard-logo-menu .logo-mark { width: 48px; height: 48px; }
+  .dashboard-logo-menu .logo-mark { width: 48px; height: 48px; font-size: .6rem; }
   .dashboard-grid { gap: 14px; }
   .dashboard-card { padding: 12px; }
   .goal-rings { gap: 6px; }
@@ -230,7 +230,7 @@ input { width: 100%; min-width: 0; padding: .5rem; border: 1px solid var(--edge)
 }
 @media (max-width: 512px) {
   .signed-in .topbar { position: sticky; inset: 0 auto auto; width: 100%; max-height: 85vh; padding: 12px; margin: 0; display: grid; grid-template-columns: 52px auto; align-items: center; justify-content: start; gap: 12px; background: var(--surface); border-bottom: 1.5px solid var(--ink); z-index: 20; overflow-y: auto; }
-  .signed-in .topbar .logo-mark { width: 48px; height: 48px; font-size: .9rem; }
+  .signed-in .topbar .logo-mark { width: 48px; height: 48px; font-size: .6rem; }
   .signed-in .topbar > .menu-toggle { justify-self: start; }
   .signed-in #nav { grid-column: 1 / -1; }
   .signed-in:not(.nav-open) #nav { display: none; }

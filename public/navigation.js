@@ -18,9 +18,9 @@
     ['Settings', 'settings', '/settings/', 'view-settings'],
   ];
   const brand = document.createElement('a');
-  brand.className = 'brand'; brand.href = '/'; brand.setAttribute('aria-label', 'Workout app home');
-  const logo = document.createElement('span'); logo.className = 'logo-mark'; logo.textContent = 'Logo';
-  const name = document.createElement('span'); name.className = 'brand-name'; name.textContent = 'Workout app';
+  brand.className = 'brand'; brand.href = '/'; brand.setAttribute('aria-label', 'LiftLog home');
+  const logo = document.createElement('span'); logo.className = 'logo-mark'; logo.textContent = 'LiftLog';
+  const name = document.createElement('span'); name.className = 'brand-name'; name.textContent = 'LiftLog';
   brand.append(logo, name);
   const menu = document.createElement('button');
   menu.id = 'nav-toggle'; menu.className = 'menu-toggle'; menu.type = 'button'; menu.textContent = '☰';

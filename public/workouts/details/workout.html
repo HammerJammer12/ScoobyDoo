@@ -5,6 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Workout</title>
   <link rel="stylesheet" href="/styles.css">
+  <style>
+    .set-line .pr-badge { margin-left: 8px; font-size: .75rem; padding: .1rem .45rem; }
+  </style>
 </head>
 <body>
 <main>
@@ -12,6 +15,8 @@
   <h1 id="title">Workout</h1>
   <p id="date" hidden></p>
   <section id="goals-complete" class="card goals-complete" hidden aria-labelledby="goals-complete-title"></section>
+  <p id="effort-summary" hidden></p>
+  <p><a id="edit" class="button" hidden>Edit workout</a></p>
   <div id="effort" class="card effort-card" hidden></div>
 
   <p id="error" role="alert" hidden></p>

@@ -1,6 +1,7 @@
 const { Pool, types } = require('pg');
 const goals = require('./lib/goals');
 const records = require('./lib/records');
+const { backfillRecords } = require('./lib/records');
 
 // pg returns NUMERIC (OID 1700) as strings to avoid precision loss; our weights are 3-decimal kg, safe as JS numbers
 types.setTypeParser(1700, parseFloat);
@@ -137,6 +138,7 @@ async function init() {
       template_id INTEGER REFERENCES workout_templates(id) ON DELETE SET NULL,
       name TEXT NOT NULL
     );
+    ALTER TABLE workouts ADD COLUMN IF NOT EXISTS image_path TEXT;
     -- Older workouts keep a NULL completed_at so they are never asked about; new ones default to now.
     ALTER TABLE workouts ADD COLUMN IF NOT EXISTS completed_at TIMESTAMPTZ;
     ALTER TABLE workouts ALTER COLUMN completed_at SET DEFAULT now();
@@ -156,6 +158,27 @@ async function init() {
       updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
     );
     CREATE INDEX IF NOT EXISTS idx_workout_plans_user ON workout_plans(user_id);
+
+    -- A plan's days repeated on chosen weekdays (1 = Monday ... 7 = Sunday) from start_date,
+    -- rotating in template_ids order; end_date NULL means it repeats until stopped.
+    CREATE TABLE IF NOT EXISTS plan_schedules (
+      id SERIAL PRIMARY KEY,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      name TEXT NOT NULL CHECK (char_length(trim(name)) BETWEEN 1 AND 120),
+      template_ids INTEGER[] NOT NULL CHECK (cardinality(template_ids) BETWEEN 1 AND 14),
+      weekdays SMALLINT[] NOT NULL CHECK (cardinality(weekdays) BETWEEN 1 AND 7),
+      start_date DATE NOT NULL,
+      end_date DATE CHECK (end_date IS NULL OR end_date >= start_date),
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+    CREATE INDEX IF NOT EXISTS idx_plan_schedules_user ON plan_schedules(user_id);
+
+    -- Single days skipped from a repeating schedule; the rotation carries on as if they ran
+    CREATE TABLE IF NOT EXISTS schedule_skips (
+      schedule_id INTEGER NOT NULL REFERENCES plan_schedules(id) ON DELETE CASCADE,
+      date DATE NOT NULL,
+      PRIMARY KEY (schedule_id, date)
+    );
 
     CREATE TABLE IF NOT EXISTS workout_exercises (
       id SERIAL PRIMARY KEY,
@@ -270,12 +293,16 @@ async function init() {
          OR (f.user_id = b.id AND f.friend_id = a.id)
     ) ON CONFLICT (user_id, friend_id) DO UPDATE SET status = 'accepted';
   `);
+  await backfillRecords(pool);
 }
 //remove this insert once we got the api hooked up
 
 // One summary per workout; the first exercise supplies its muscle metadata.
 const WORKOUT_SELECT = `
-  SELECT w.id::text AS id, w.name, COALESCE(e.primary_muscle, 'Not specified') AS primary_muscle,
+  SELECT w.id::text AS id, w.name,
+         CASE WHEN w.image_path IS NULL THEN NULL
+              ELSE '/uploads/workouts/' || w.image_path END AS image_url,
+         COALESCE(e.primary_muscle, 'Not specified') AS primary_muscle,
          COALESCE(e.secondary_muscles, '{}'::text[]) AS secondary_muscles
     FROM workouts w
     LEFT JOIN LATERAL (
@@ -316,7 +343,7 @@ async function getWorkoutHistory(userId) {
 
 async function getWorkout(userId, id) {
   const { rows: [workout] } = await pool.query(
-    'SELECT id, name FROM workouts WHERE id = $1 AND user_id = $2',
+    'SELECT id, name, completed_at, image_path effort FROM workouts WHERE id = $1 AND user_id = $2',
     [id, userId]
   );
   if (!workout) return null;
@@ -324,7 +351,9 @@ async function getWorkout(userId, id) {
   const { rows } = await pool.query(
     `SELECT we.id AS workout_exercise_id,
             e.id AS exercise_id, e.name, e.primary_muscle, e.tracking_type,
-            ws.set_number, ws.weight_kgs, ws.reps, ws.duration_secs, ws.distance_meters
+            ws.set_number, ws.weight_kgs, ws.reps, ws.duration_secs, ws.distance_meters,
+            (SELECT array_agg(pr.record_type ORDER BY pr.record_type) FROM personal_records pr
+              WHERE pr.set_id = ws.id) AS records
        FROM workout_exercises we
        JOIN exercises e ON e.id = we.exercise_id
        LEFT JOIN workout_sets ws ON ws.workout_exercise_id = we.id
@@ -354,11 +383,21 @@ async function getWorkout(userId, id) {
       if (r.reps != null) set.reps = r.reps;
       if (r.duration_secs != null) set.durationSecs = r.duration_secs;
       if (r.distance_meters != null) set.distanceMeters = r.distance_meters;
+      if (r.records) set.records = r.records; // personal records this set achieved
       ex.sets.push(set);
     }
   }
 
-  return { id: workout.id, name: workout.name, exercises };
+  return {
+    id: workout.id,
+    name: workout.name,
+    completedAt: workout.completed_at, // null for workouts logged before it was recorded
+    effort: workout.effort,
+    image_path: workout.image_path
+      ?`/uploads/workouts/${workout.image_path}`
+      : null, 
+    exercises,
+  };
 }
 
 // Posts are readable by their author and accepted friends, in either direction.
@@ -367,7 +406,7 @@ const VISIBLE_POST = `(p.author_id = $1 OR EXISTS (
   AND ((f.user_id = $1 AND f.friend_id = p.author_id)
     OR (f.friend_id = $1 AND f.user_id = p.author_id))))`;
 
-async function getPosts(userId, { mine = false, id = null } = {}) {
+async function getPosts(userId, { mine = false, id = null, authorId = null } = {}) {
   const { rows } = await pool.query(`
     SELECT p.id::text AS id, p.author_id, p.content, p.created_at, p.body_part,
       u.username AS name, u.username AS handle,
@@ -385,7 +424,8 @@ async function getPosts(userId, { mine = false, id = null } = {}) {
     ) e ON true
     WHERE ${VISIBLE_POST} AND (NOT $2::boolean OR p.author_id = $1)
       AND ($3::integer IS NULL OR p.id = $3)
-    ORDER BY p.created_at DESC, p.id DESC LIMIT 50`, [userId, mine, id]);
+      AND ($4::integer IS NULL OR p.author_id = $4)
+    ORDER BY p.created_at DESC, p.id DESC LIMIT 50`, [userId, mine, id, authorId]);
   return rows;
 }
 

@@ -88,6 +88,7 @@ function requireJson(req, res, next) {
 }
 
 app.use(loadUser);
+app.use('/api/workouts', requireAuth, require('./routes/workoutImages'));
 app.use('/api', requireJson);
 
 app.post('/api/signup', authLimiter, async (req, res) => {
@@ -188,10 +189,12 @@ app.get('/api/exercises', async (req, res) => {
 });
 
 app.use('/api/templates', requireAuth, require('./routes/templates'));
+app.use('/api/schedules', requireAuth, require('./routes/schedules'));
 app.use('/api/effort', requireAuth, require('./routes/effort'));
 app.use('/api/insights', requireAuth, require('./routes/insights'));
 app.use('/api/goals', requireAuth, require('./routes/goals'));
 app.use('/api/achievements', requireAuth, require('./routes/achievements'));
+app.use('/api/profiles', requireAuth, require('./routes/profiles'));
 app.use('/api', require('./routes/recommendations')({ requireAuth }));
 
 const workoutPages = path.join(__dirname, 'public', 'workouts');
@@ -208,10 +211,14 @@ app.get('/workouts/:id', (req, res, next) => {
 });
 
 app.use(express.static(path.join(__dirname, 'public')));
+app.use('/uploads', express.static(path.join(__dirname, 'uploads'), {
+  setHeaders: (res) => res.set('X-Content-Type-Options', 'nosniff'),
+}));
 
 app.use((err, _req, res, _next) => {
   if (err.type === 'entity.parse.failed') return res.status(400).json({ error: 'Invalid JSON.' });
   if (err.type === 'entity.too.large') return res.status(413).json({ error: 'Request is too large.' });
+  if (err.code === 'LIMIT_FILE_SIZE') return res.status(413).json({ error: 'Image must be 5 MB or smaller.' });
   console.error(err);
   res.status(500).json({ error: 'Server error' });
 });

@@ -61,7 +61,9 @@ docs/         Project plan (PLAN.md) and Excalidraw diagram
 | GET | `/api/me` | Current user (401 if logged out) |
 | GET | `/api/dashboard` | Own saved-workout, logged-set, and PR counts, latest 3 saved workouts, recent PRs (kg) and the user's `weightUnit` |
 | GET | `/api/workouts` | Signed-in user's saved workouts |
-| GET | `/api/workouts/:id` | Own workout with muscle metadata and recorded sets |
+| GET | `/api/workouts/:id` | Own workout with muscle metadata, recorded sets (each with any `records` it set), `completedAt` and `effort` |
+| POST | `/api/workouts` | Save `{ name, exercises: [{ exerciseId, sets }] }`; optional `templateId` and `plannedFor` |
+| PUT | `/api/workouts/:id` | Edit own workout: same body, replacing its exercises and sets; optional `effort` (1–10 or null) |
 | GET | `/api/feed` | Latest 50 posts from self and accepted friends |
 | GET | `/api/posts/me` | Latest 50 posts authored by the signed-in user |
 | POST | `/api/posts` | Save `{ content, bodyPart }`; optional `workoutId` also supported |
@@ -87,6 +89,11 @@ docs/         Project plan (PLAN.md) and Excalidraw diagram
 | GET | `/api/templates/:id` | One of the user's templates (404 for anyone else's) |
 | GET | `/api/templates/completions?from=&to=` | Workouts saved from plan days in a date range (up to 62 days), for the planner's done marks |
 | DELETE | `/api/templates/:id` | Delete one of the user's templates |
+| GET | `/api/schedules` | Signed-in user's repeating plan schedules |
+| POST | `/api/schedules` | Repeat plan days: `{ name, templateIds, weekdays: [1-7], startDate, weeks: 1-52 or null }` |
+| PATCH | `/api/schedules/:id` | Stop a schedule after `{ endDate }` |
+| DELETE | `/api/schedules/:id` | Remove a schedule from the calendar |
+| GET | `/api/schedules/occurrences?from=&to=` | Dated plan days from all schedules in a range (up to 62 days) |
 | GET | `/api/effort/pending` | The latest workout from the last 48 hours still waiting for an effort rating, or null |
 | PUT | `/api/effort/:workoutId` | Rate a workout `{ "effort": 1-10 }`, or `{ "skip": true }` to stop being asked |
 | GET | `/api/insights?weeks=4&tz=America/New_York` | Insights from the user's recent workouts (`weeks`: 4, 8 or 12) |
@@ -130,6 +137,34 @@ with the workout (stored as `workouts.template_id` and `planned_for`), and the c
 as Done, linking to the workout. Workouts started from My plans have no `plannedFor` and count on the day they
 were completed. The planner opens the most recently saved plan that includes today.
 
+To repeat a plan, use **Put on calendar** on My plans (also linked after saving a plan in the builder). Pick a start
+date, the weekdays to train and how many weeks, or every week until stopped. The plan's days rotate in order across
+those weekdays and carry over week to week, so two days on Mon/Wed/Fri give A B A, then B A B. Schedules are stored
+as a rule in `plan_schedules` and expanded by `lib/schedule.js`, so ongoing ones need no end date. They show on the
+Planner with a dashed border and the same Start and Done links; the ‹ › buttons step between weeks or months.
+Schedules can be edited from My plans (**Edit** changes the start date, weekdays and length with `PUT /api/schedules/:id`),
+and a single day can be skipped from the Planner (`PUT` or `DELETE /api/schedules/:id/skips/:date`). A skipped day is
+stored in `schedule_skips`, shows crossed out with **Undo skip**, and doesn't shift the rotation of the days after it.
+
+Saved workouts can be edited from their page (**Edit workout** opens `/workouts/create/?edit=ID`). Saving replaces the
+name, exercises and sets, and can change or clear the effort rating; when it was logged and the plan day and calendar
+date it came from stay the same, so calendar Done marks and insights keep their dates.
+
+The create page keeps unsaved work as a draft in the browser's localStorage, separately for each user and each page
+(a new workout, a plan day on a date, or an edit). Reopening the page restores it with a **Start over** (or **Discard
+changes**) button. A draft is removed once the workout saves, and ignored after 7 days.
+
+### Personal records
+
+Records are worked out from logged sets by `lib/records.js`, never entered by hand. A workout sets a record when its
+best set for an exercise beats the best of every workout saved before it; the first time an exercise is logged is a
+baseline. Weight and reps exercises track heaviest weight, estimated 1RM (weight × (1 + reps / 30), for 1–12 reps)
+and best single-set volume; reps-only exercises track most reps. Timed and distance exercises have none yet.
+
+Saving or editing a workout rebuilds that user's records for the exercises involved, so an edit that lowers a weight
+removes the record it had set. On startup, a database with logged sets but no records is filled in once. The
+dashboard shows the count and the latest three; the workout page puts a PR badge on each record-setting set.
+
 ### Effort and insights
 
 After a workout is saved, its page asks "How hard was this workout?" (1–10, or Skip). If that's ignored, the
@@ -147,16 +182,22 @@ The insights page at `/insights/` uses `GET /api/insights`. The analysis lives i
 - `days`: workouts and sets for every day, used by the activity heat map
 - `notes`: short plain-language takeaways shown at the top of the page
 
+Profiles show the same activity to friends. Clicking a post's author opens their profile, which loads
+`GET /api/profiles/:username?tz=...`: totals, the 12-week heat map, sets per muscle group, and their posts. Only the
+user and accepted friends can load it; anyone else gets the same 404 as an unknown username. Effort ratings, fatigue
+warnings and takeaways stay on the owner's Insights page. The heat map and its tooltip live in `public/heatmap.js`,
+shared by both pages.
+
 All workout/post endpoints require a session. Workouts are scoped to their owner;
 workout tags are checked on the server before saving. Feed queries include only
-the user and accepted friends (either friendship direction). The profile query
-always uses the session user, never a supplied author ID.
+the user and accepted friends (either friendship direction). Profile lookups
+apply the same friendship check before returning stats or posts.
 
 For now, all accounts are automatically friends. Startup accepts existing
 requests and connects any missing user pairs. A PostgreSQL trigger connects each
 new account to all existing accounts, including accounts created by seed scripts.
-Everyone's posts therefore appear in the shared feed and can be liked; profiles
-still show only the signed-in user's posts, and workout ownership checks remain.
+Everyone's posts therefore appear in the shared feed and can be liked, and every
+profile can be opened; workout ownership checks remain.
 The temporary behavior is isolated in `db.js` under `auto_friend_new_user` and
 the accompanying startup backfill for later replacement with friend requests.
 

@@ -265,7 +265,7 @@ window.createAchievementsView = (api, getUser) => {
       remove.addEventListener('click', async () => {
         remove.disabled = true;
         try {
-          await api('DELETE', `${GOALS_API}/${goal.id}`);
+          await api('DELETE', `${GOALS_API}/${goal.id}`, {});
           goals = goals.filter((g) => g.id !== goal.id);
           renderGoals();
           $('goals-page-status').textContent = 'Goal deleted.';

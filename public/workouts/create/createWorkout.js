@@ -2,7 +2,7 @@
   const $ = (id) => document.getElementById(id);
   const FIELDS = {
     weight_and_reps: [
-      { key: 'weightKgs', label: 'kg', step: '0.25' },
+      { key: 'weightKgs', label: 'weight', step: 'any' },
       { key: 'reps', label: 'reps', step: '1' },
     ],
     reps_only: [{ key: 'reps', label: 'reps', step: '1' }],
@@ -14,6 +14,8 @@
   };
 
   let exercises = [];
+  // The user's display unit from Settings. The form shows weights in it; the API and drafts keep kg.
+  let weightUnit = 'lb';
   // Set when the form was filled from a plan day: which one, and (from the planner) the day it was planned for
   let templateId = null;
   let plannedFor = null;
@@ -59,12 +61,13 @@
       input.inputMode = 'decimal';
       input.min = '0';
       input.step = f.step;
-      input.placeholder = f.label;
-      input.setAttribute('aria-label', f.label);
+      const shownLabel = f.key === 'weightKgs' ? weightUnit : f.label;
+      input.placeholder = shownLabel;
+      input.setAttribute('aria-label', shownLabel);
       input.dataset.key = f.key;
       if (!f.optional) input.required = true;
       const label = document.createElement('label');
-      label.textContent = ({weightKgs: 'Weight (kg)', reps: 'Reps', durationSecs: 'Duration (seconds)', distanceMeters: 'Distance (meters)'})[f.key] || f.label;
+      label.textContent = ({weightKgs: `Weight (${weightUnit})`, reps: 'Reps', durationSecs: 'Duration (seconds)', distanceMeters: 'Distance (meters)'})[f.key] || f.label;
       label.appendChild(input);
       row.appendChild(label);
     }
@@ -140,7 +143,9 @@
     for (const values of sets.length ? sets : [{}]) {
       addSetRow(exEl);
       for (const input of setsEl.lastElementChild.querySelectorAll('input')) {
-        if (values[input.dataset.key] != null) input.value = Number(values[input.dataset.key]);
+        const value = values[input.dataset.key];
+        if (value == null) continue;
+        input.value = input.dataset.key === 'weightKgs' ? Units.fromKg(value, weightUnit) : Number(value);
       }
     }
   }
@@ -179,7 +184,8 @@
       for (const row of exEl.querySelectorAll('.set-row')) {
         const set = {};
         for (const input of row.querySelectorAll('input')) {
-          if (input.value !== '') set[input.dataset.key] = Number(input.value);
+          if (input.value === '') continue;
+          set[input.dataset.key] = input.dataset.key === 'weightKgs' ? Units.toKg(input.value, weightUnit) : Number(input.value);
         }
         sets.push(set);
       }
@@ -291,6 +297,7 @@
     try {
       const [{ user }, list] = await Promise.all([api('GET', '/api/me'), api('GET', '/api/exercises')]);
       ({ exercises } = list);
+      if (Units.isWeightUnit(user.weight_unit)) weightUnit = user.weight_unit;
       if (!exercises.length) return showError('No exercises in database');
       const params = new URLSearchParams(window.location.search);
       const draftFor = (page) => `liftlog-draft:${user.username.toLowerCase()}:${page}`;

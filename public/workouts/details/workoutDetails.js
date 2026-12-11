@@ -7,9 +7,9 @@
     el.hidden = !msg;
   }
 
-  function formatSet(trackingType, s) {
+  function formatSet(trackingType, s, weightUnit) {
     switch (trackingType) {
-      case 'weight_and_reps': return `${s.weightKgs} kg × ${s.reps}`;
+      case 'weight_and_reps': return `${Units.formatWeight(s.weightKgs, weightUnit)} × ${s.reps}`;
       case 'reps_only':       return `${s.reps} reps`;
       case 'duration':        return `${s.durationSecs} s`;
       case 'distance':
@@ -103,8 +103,12 @@
     if (!/^\d+$/.test(id)) return showError('No workout id given.');
 
     try {
-      const res = await fetch(`/api/workouts/${encodeURIComponent(id)}`, { credentials: 'same-origin' });
+      const [res, me] = await Promise.all([
+        fetch(`/api/workouts/${encodeURIComponent(id)}`, { credentials: 'same-origin' }),
+        fetch('/api/me', { credentials: 'same-origin' }).then((r) => r.json()).catch(() => ({})),
+      ]);
       if (res.status === 401) { window.location.href = '/'; return; }
+      const weightUnit = Units.isWeightUnit(me.user?.weight_unit) ? me.user.weight_unit : 'lb';
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || 'Failed to load workout');
 
@@ -142,7 +146,7 @@
         for (const s of ex.sets) {
           const li = document.createElement('li');
           li.className = 'set-line';
-          li.append(formatSet(ex.trackingType, s), ...recordBadges(s));
+          li.append(formatSet(ex.trackingType, s, weightUnit), ...recordBadges(s));
           ol.appendChild(li);
         }
 

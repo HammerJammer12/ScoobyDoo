@@ -95,7 +95,10 @@
   }
 
   document.querySelectorAll('[data-view]').forEach((button) => {
-    button.addEventListener('click', () => showView(button.dataset.view));
+    button.addEventListener('click', () => {
+      history.replaceState(null, '', `#${button.dataset.view}`);
+      showView(button.dataset.view);
+    });
   });
   // Clicking a post's author opens their profile
   window.addEventListener('open-profile', (e) => showView('profile', true, e.detail));
@@ -120,6 +123,7 @@
   function showUser(user) {
     currentUser = user;
     newUser = null;
+    window.appAppearance.load();
     sessionVersion += 1;
     feedLoaded = false;
 
@@ -136,19 +140,23 @@
     $('nav-user').textContent = user.username;
     $('welcome').textContent = `Welcome, ${user.username}. Here’s your training at a glance.`;
     feedView.initialize(user);
-    // URL hashes can open achievements or the planner directly
-    const initialView = location.hash === '#achievements'
-      ? 'achievements'
-      : location.hash === '#planner'
-        ? 'planner'
-        : 'dashboard';
-
-    showView(initialView, false);
+    showLocationView();
   }
+
+  function showLocationView() {
+    if (!currentUser) return;
+    const target = location.hash.slice(1);
+    showView(APP_VIEWS.includes(target) ? target : 'dashboard', false);
+    if (target === 'progress') dashboardView.showProgress();
+  }
+  window.addEventListener('hashchange', () => {
+    if (location.hash !== '#main-content') showLocationView();
+  });
 
   function showLanding() {
     currentUser = null;
     newUser = null;
+    window.appAppearance.reset();
     document.body.classList.remove('signed-in', 'nav-open');
     $('nav-toggle').hidden = true;
     sessionVersion += 1;

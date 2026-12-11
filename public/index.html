@@ -4,34 +4,17 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Workout app</title>
+  <script src="/palettes.js"></script>
+  <script src="/appearance.js"></script>
   <link rel="stylesheet" href="/styles.css">
   <link rel="stylesheet" href="/achievements.css">
+  <link rel="stylesheet" href="/appearance.css">
+  <link rel="stylesheet" href="/pages.css">
 </head>
-<body>
-  <header class="topbar">
-    <a class="brand" href="/" aria-label="Workout app home"><span class="logo-mark">Logo</span><span class="brand-name">Workout app</span></a>
-    <button id="nav-toggle" class="menu-toggle" type="button" aria-label="Toggle navigation" aria-controls="nav-links" aria-expanded="true" hidden>☰</button>
-    <nav id="nav" aria-label="Main navigation" hidden>
-      <div id="nav-links">
-        <button id="view-dashboard" type="button" data-view="dashboard">Dashboard</button>
-        <button type="button" data-view="planner">Planner</button>
-        <button type="button" disabled title="Workout tracking coming soon">Track workout</button>
-        <button id="view-community" type="button" data-view="community">Community</button>
-        <button id="view-progress" type="button">Progress</button>
-        <button id="view-achievements" type="button" data-view="achievements">Achievements</button>
-        <button id="view-profile" type="button" data-view="profile">Profile</button>
-        <button type="button" disabled title="Settings coming soon">Settings</button>
-      </div>
-      <span id="nav-user"></span>
-      <a href="/plan/">Build a plan</a>
-      <a href="/my-plans/">My plans</a>
-      <a href="/insights/">Insights</a>
-      <a href="/settings/">Settings</a>
-      <button id="logout-btn" class="link-btn" type="button">Log out</button>
-    </nav>
-  </header>
+<body data-page="home">
+  <header class="topbar" id="site-navigation"></header>
 
-  <main>
+  <main id="main-content" tabindex="-1">
     <!-- Public home page -->
     <section id="landing-view">
       <h1>Your workouts, in one place.</h1>
@@ -460,6 +443,7 @@
     </dialog>
   </main>
 
+  <script src="/navigation.js"></script>
   <script src="/lift-tags.js"></script>
   <script src="/workouts.js"></script>
   <script src="/heatmap.js"></script>

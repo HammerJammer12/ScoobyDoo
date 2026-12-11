@@ -175,7 +175,7 @@
     const start = el('a', {
       className: 'button primary',
       href: `/workouts/create/?template=${encodeURIComponent(t.id)}`,
-      textContent: 'Start',
+      textContent: 'Start workout',
     });
 
     // Two clicks to delete, so a stray tap doesn't remove a day
@@ -196,24 +196,44 @@
       }
     });
 
-    return el('div', { className: 'day' },
-      el('div', { className: 'day-head' }, el('h3', { textContent: t.day }), start, del),
+    const count = t.exercises.length;
+    return el('div', { className: 'day saved-plan-day' },
+      el('div', { className: 'day-head' },
+        el('div', {className:'plan-day-heading'}, el('h3', { textContent: t.day }),
+          el('span', {className:'meta',textContent:`${count} exercise${count === 1 ? '' : 's'}`})),
+        el('div', {className:'plan-day-actions'}, start, del)),
       el('ul', { className: 'exercises' }, ...t.exercises.map((e) => el('li', {},
-        `${e.name} `,
-        el('span', { className: 'rx', textContent: prescription(e) }),
-        el('div', { className: 'meta', textContent: [e.primary_muscle, e.equipment].filter(Boolean).join(' · ') })))));
+        el('div', {}, el('span', {className:'name',textContent:e.name}),
+          el('div', { className: 'meta', textContent: [e.primary_muscle, e.equipment].filter(Boolean).join(' · ') })),
+        el('span', { className: 'rx', textContent: prescription(e) })))));
   }
 
   // justScheduled names a plan that was just put on the calendar, to confirm it with a Planner link
   async function load(justScheduled) {
+    $('status').textContent = 'Loading your plans…';
+    $('status').className = 'muted';
+    $('status').hidden = false;
+    $('retry-plans').hidden = true;
+    $('retry-plans').disabled = true;
+    $('plans-empty').hidden = true;
+    $('plans-guide').hidden = true;
+    $('plan-summary').hidden = true;
     try {
       const [{ templates }, saved] = await Promise.all([api('GET', '/api/templates'), api('GET', '/api/schedules')]);
       schedules = saved.schedules;
       const plans = groupByPlan(templates);
-      $('status').textContent = templates.length ? '' : 'No saved plans yet.';
-      $('status').hidden = Boolean(templates.length);
-      $('plans').replaceChildren(...[...plans].map(([name, days]) => el('section', { className: 'card' },
-        el('h2', { textContent: name }),
+      $('status').hidden = true;
+      $('plans-empty').hidden = templates.length > 0;
+      $('plans-guide').hidden = templates.length > 0;
+      $('plan-summary').hidden = templates.length === 0;
+      $('plan-count').textContent = plans.size;
+      $('plan-count-label').textContent = plans.size === 1 ? 'saved plan' : 'saved plans';
+      $('day-count').textContent = templates.length;
+      $('day-count-label').textContent = templates.length === 1 ? 'workout day' : 'workout days';
+      $('plans').replaceChildren(...[...plans].map(([name, days]) => el('section', { className: 'card saved-plan-card' },
+        el('div', {className:'saved-plan-heading'},
+          el('h2', { textContent: name }),
+          el('span', {className:'plan-day-count',textContent:`${days.length} day${days.length === 1 ? '' : 's'}`})),
         renderSchedules(name, days),
         name === justScheduled ? el('p', { className: 'msg ok', role: 'status' },
           'On your calendar. ', el('a', { href: '/#planner', textContent: 'See it on the Planner' })) : null,
@@ -221,11 +241,15 @@
       const wanted = new URLSearchParams(location.search).get('schedule');
       if (wanted && !justScheduled) document.querySelector('.schedule-details[open]')?.scrollIntoView({ block: 'center' });
     } catch (ex) {
-      $('status').textContent = ex.message;
+      $('status').textContent = `Could not load your plans: ${ex.message}`;
       $('status').className = 'msg error';
       $('status').hidden = false;
+      $('retry-plans').hidden = false;
+    } finally {
+      $('retry-plans').disabled = false;
     }
   }
 
+  $('retry-plans').addEventListener('click', () => load());
   load();
 })();

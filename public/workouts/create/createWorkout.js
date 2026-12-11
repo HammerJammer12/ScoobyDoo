@@ -63,7 +63,10 @@
       input.setAttribute('aria-label', f.label);
       input.dataset.key = f.key;
       if (!f.optional) input.required = true;
-      row.appendChild(input);
+      const label = document.createElement('label');
+      label.textContent = ({weightKgs: 'Weight (kg)', reps: 'Reps', durationSecs: 'Duration (seconds)', distanceMeters: 'Distance (meters)'})[f.key] || f.label;
+      label.appendChild(input);
+      row.appendChild(label);
     }
 
     const del = document.createElement('button');
@@ -98,7 +101,8 @@
       opt.dataset.type = e.tracking_type;
       select.appendChild(opt);
     }
-    pick.append(lbl, select);
+    lbl.appendChild(select);
+    pick.appendChild(lbl);
 
     const remove = document.createElement('button');
     remove.type = 'button';

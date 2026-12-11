@@ -1,0 +1,44 @@
+
+    /* Insights charts use the shared palette and surface colors. */
+    .box { border: 1.5px solid var(--accent); padding: 14px 16px; margin-bottom: 18px; }
+    .box h2 { margin: 0 0 10px; font-size: 1rem; text-transform: uppercase; letter-spacing: .04em; }
+    .head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+    .head h1 { margin: 0; }
+    .range { display: flex; gap: 4px; }
+    .range button[aria-pressed="true"] { color: var(--on-accent); background: var(--accent); border-color: var(--accent); }
+    .tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 14px 0 18px; }
+    .tile { border: 1.5px solid var(--accent); padding: 10px 12px; }
+    .tile .value { font-size: 1.6rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .tile .label { font-size: .8rem; color: var(--muted); }
+    .notes { margin: 0; padding-left: 1.2rem; }
+    .notes li { margin: 4px 0; }
+    .notes .flag { font-weight: 600; }
+
+
+    .bars { display: grid; grid-template-columns: max-content 1fr max-content; grid-auto-flow: dense; gap: 8px 10px; align-items: center; }
+    .bar-label { font-size: .9rem; }
+    .bar-track { min-width: 0; grid-column: 2; }
+    .bar { height: 14px; background: var(--accent); border-radius: 0 4px 4px 0; min-width: 2px; }
+    .bar.none { background: transparent; border-left: 2px solid var(--edge); border-radius: 0; }
+    .bar-value { font-size: .8rem; color: var(--muted); white-space: nowrap; grid-column: 3; }
+
+    #effort-chart-wrap { min-width: 120px; }
+    .effort-chart { display: flex; align-items: flex-end; gap: 4px; height: 120px; border-bottom: 1px solid var(--edge); padding-top: 4px; position: relative; }
+    .effort-chart .col { flex: 1; display: flex; align-items: flex-end; height: 100%; cursor: default; }
+    .effort-chart .col span { width: 100%; background: var(--accent); border-radius: 4px 4px 0 0; }
+    .effort-chart .col:hover span, .effort-chart .col:focus span { background: var(--palette-1); }
+    .effort-axis { display: flex; justify-content: space-between; font-size: .75rem; color: var(--muted); margin-top: 4px; }
+
+    table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+    th, td { text-align: right; padding: 6px 8px; border-bottom: 1px solid var(--edge); }
+    th:first-child, td:first-child { text-align: left; white-space: nowrap; }
+    th { font-size: .8rem; color: var(--muted); font-weight: 600; }
+
+    @media (max-width: 40rem) {
+      .tiles { grid-template-columns: repeat(2, 1fr); }
+      .box { padding: 10px; }
+      /* Label and value on one line, the bar full width below */
+      .bars { grid-template-columns: 1fr max-content; gap: 2px 8px; }
+      .bar-value { grid-column: 2; }
+      .bar-track { grid-column: 1 / -1; margin-bottom: 8px; }
+    }
